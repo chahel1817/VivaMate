@@ -16,7 +16,7 @@
 
 VivaMate is a production-oriented **MERN stack** platform built to help candidates master technical and behavioral interviews through **LLM-driven mock interviews**, **asynchronous AI resume analysis**, **real-time WebSocket updates**, **Redis-backed leaderboards & caching**, and **gamified daily practice**.
 
-[API Documentation](./POSTMAN_COLLECTION.md) · [Architecture](#-system-architecture) · [Key Features](#-key-features) · [Local Setup](#-getting-started)
+[API Documentation](./POSTMAN_COLLECTION.md) · [Screenshots](#-application-screenshots) · [Architecture](#-system-architecture) · [Key Features](#-key-features) · [Local Setup](#-getting-started)
 
 </div>
 
@@ -33,23 +33,35 @@ Beyond standard CRUD, VivaMate is engineered with production patterns used in sc
 
 ---
 
+## 📸 Application Screenshots
+
+| Personalized Dashboard | Mock Interview Topic Selection |
+| :---: | :---: |
+| ![Dashboard](./docs/screenshots/dashboard.png) | ![Interview Selection](./docs/screenshots/interview-select.png) |
+| **AI Resume Clinic (BullMQ + Socket.io)** | **Daily AI Challenge** |
+| ![AI Resume Clinic](./docs/screenshots/resume-clinic.png) | ![Daily Challenge](./docs/screenshots/daily-challenge.png) |
+| **Global & Weekly Leaderboard** | **Authentication & Onboarding** |
+| ![Leaderboard](./docs/screenshots/leaderboard.png) | ![Login](./docs/screenshots/login.png) |
+
+---
+
 ## 🏗️ System Architecture
 
 ```mermaid
 flowchart LR
-    Client["React 19 + Vite Client<br/>(Recharts, Framer Motion, Socket.io)"]
-    API["Express.js REST API<br/>(JWT, Zod, Redis Rate Limiter)"]
-    Cache["Redis<br/>(Dashboard Cache, Leaderboards, Rate Limits)"]
-    Queue["BullMQ Queue & Worker<br/>(Async Resume Analysis)"]
-    DB["MongoDB / Mongoose<br/>(Users, Sessions, Challenges, Forum)"]
-    AI["OpenRouter / OpenAI<br/>(Questions, Evaluation, Resume Scoring)"]
-    Ext["External Services<br/>(Cloudinary, Resend/Nodemailer, Sentry)"]
+    Client["React 19 + Vite Client\nRecharts · Framer Motion · Socket.io"]
+    API["Express.js REST API\nJWT · Zod · Redis Rate Limiter"]
+    Cache["Redis\nDashboard Cache · Leaderboards · Rate Limits"]
+    Queue["BullMQ Queue & Worker\nAsync Resume Analysis"]
+    DB["MongoDB / Mongoose\nUsers · Sessions · Challenges · Forum"]
+    AI["OpenRouter / OpenAI\nQuestions · Evaluation · Resume Scoring"]
+    Ext["External Services\nCloudinary · Resend / Nodemailer · Sentry"]
 
-    Client <-->|"HTTP / REST"| API
-    Client <-->|"WebSockets (Socket.io)"| Queue
+    Client <-->|HTTP REST| API
+    Client <-->|Socket.io Real-Time| Queue
     API <--> Cache
     API <--> DB
-    API -->|"Enqueue Job (202)"| Queue
+    API -->|Enqueue Job 202| Queue
     API <--> AI
     Queue <--> AI
     Queue --> DB
