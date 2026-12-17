@@ -182,103 +182,113 @@ The response must be valid JSON:
   }
 };
 
-exports.resumeScoringPrompt = (text) => `
-You are an ATS Parser and Senior Technical Recruiter.
-Analyze this resume fast and concisely. Keep every string to 1 short sentence and limit arrays to 2-3 high-impact items.
+exports.resumeScoringPrompt = (input) => {
+  const opts = typeof input === "string" ? { text: input } : (input || {});
+  const text = String(opts.text || "").slice(0, 6000);
+  const targetRole = String(opts.targetRole || "").trim();
+  const experienceLevel = String(opts.experienceLevel || "").trim();
+  const jobDescription = String(opts.jobDescription || "").slice(0, 2000).trim();
+  const metrics = opts.parsedMetrics || null;
+
+  const targetBlock = targetRole
+    ? `Target Ideal Role: "${targetRole}"${experienceLevel ? ` (${experienceLevel} level)` : ""}. Score STRICTLY on compatibility with this target role.`
+    : `Target Role: Auto-detect the candidate's strongest target role${experienceLevel ? ` (${experienceLevel} level)` : ""}.`;
+
+  const jdBlock = jobDescription
+    ? `\nTarget Job Description:\n"""\n${jobDescription}\n"""\nEvaluate exact keyword & requirement alignment against this JD.`
+    : "";
+
+  const metricsBlock = metrics
+    ? `\nPre-Parsed ATS Signals: wordCount=${metrics.wordCount}, quantifiedBullets=${metrics.bullets?.quantifiedCount}/${metrics.bullets?.totalDetected} (${metrics.bullets?.quantificationRate}%), missingSections=[${(metrics.sections?.missing || []).join(", ")}].`
+    : "";
+
+  return `
+You are an enterprise ATS (Greenhouse/Lever/Workday) Parser & Senior Technical Recruiter.
+Score this resume accurately, concisely, and strictly against the target role. Keep every string crisp (1 sentence max) and cap arrays at 3–5 high-signal items (up to 8 matched keywords).
+
+${targetBlock}${jdBlock}${metricsBlock}
 
 Resume Text:
 """
-${String(text || "").slice(0, 6000)}
+${text}
 """
 
 Return ONLY valid JSON matching this exact schema:
 {
-  "overallScore": number,
-  "verdict": "string",
+  "overallScore": number (0-100),
+  "shortlistProbability": "High" | "Medium" | "Low",
+  "verdict": "short 3-6 word verdict",
   "detectedRole": { "role": "string", "industry": "string", "confidence": number },
-  "jdMatch": { 
-    "overall": number, 
-    "requiredMatched": number, 
-    "preferredMatched": number,
-    "text": "Your resume matches X% of the inferred JD for [Role]"
+  "roleCompatibility": {
+    "targetRole": "${targetRole || "Auto-detected Role"}",
+    "matchPercent": number (0-100),
+    "levelFit": "Strong Fit" | "Partial Fit" | "Needs Upskilling",
+    "summary": "1 concise sentence explaining compatibility with the target role"
   },
-  
+  "jdMatch": {
+    "overall": number (0-100),
+    "requiredMatched": number (0-100),
+    "preferredMatched": number (0-100),
+    "text": "1 short sentence summary of role/JD match"
+  },
   "breakdown": {
-    "keywords": { "score": number, "max": 40 },
-    "experience": { "score": number, "max": 25 },
-    "formatting": { "score": number, "max": 15 },
-    "education": { "score": number, "max": 10 },
+    "hardSkills": { "score": number, "max": 35 },
+    "impactMetrics": { "score": number, "max": 25 },
+    "experience": { "score": number, "max": 20 },
+    "formatting": { "score": number, "max": 10 },
     "completeness": { "score": number, "max": 10 }
   },
-
+  "sectionAudit": [
+    { "section": "Contact" | "Summary" | "Experience" | "Projects" | "Skills" | "Education", "status": "Strong" | "Needs Work" | "Missing", "score": number (0-100), "note": "short 1-line note" }
+  ],
   "sectionDensity": [
-    { "section": "Skills", "coverage": number, "status": "Good/Warning/Critical" },
-    { "section": "Experience", "coverage": number, "status": "..." }
+    { "section": "Skills" | "Experience" | "Projects" | "Education", "coverage": number (0-100), "status": "Good" | "Warning" | "Critical" }
   ],
-
   "jobTitleAlignment": {
-    "score": number,
-    "suggestedTitle": "string",
-    "analysis": "string"
+    "score": number (0-100),
+    "suggestedTitle": "best ATS-optimized title for the target role",
+    "analysis": "1 short sentence"
   },
-
   "bulletRewrites": [
-    { "before": "string", "after": "string", "impact": "description" }
+    { "before": "weak bullet from resume", "after": "quantified STAR/XYZ rewrite", "impact": "why it scores higher" }
   ],
-
-  "missingSections": ["List", "of", "missing", "sections"],
-
+  "missingSections": ["string"],
   "synonyms": [
-    { "original": "Term in resume", "inferred": "Official ATS keyword matched", "reason": "Why it was matched" }
+    { "original": "term in resume", "inferred": "canonical ATS skill", "reason": "short reason" }
   ],
-
   "redFlags": [
-    {
-      "type": "string",
-      "risk": "High/Medium",
-      "message": "The problem found",
-      "solution": "Actionable fix",
-      "example": "Bad version -> Good version"
-    }
+    { "type": "string", "risk": "High" | "Medium", "message": "concise issue", "solution": "concise fix" }
   ],
-
-  "atsSimulation": {
-     "rawExtraction": "first 500 chars of plain text extraction simulation",
-     "detectedSections": ["List of detected headings"]
-  },
-
   "benchmarks": {
     "roleAverage": number,
     "topScore": number,
     "yourPercentile": number
   },
-
   "keywords": {
-    "matched": ["string"],
-    "missing": [{ "term": "string", "priority": "High/Medium" }]
+    "matched": ["up to 10 exact matched skills"],
+    "missingRequired": ["up to 6 critical missing skills for the target role"],
+    "missingPreferred": ["up to 4 nice-to-have skills"],
+    "missing": [{ "term": "string", "priority": "High" | "Medium" }]
   },
-
   "formatting": {
     "isOneColumn": boolean,
     "hasTables": boolean,
     "hasStandardHeadings": boolean,
     "issues": ["string"]
   },
-
   "experience": {
     "relevantYears": number,
     "gaps": ["string"]
   },
-
   "quantification": {
-    "score": number
+    "score": number (0-100)
   },
-
   "improvements": [
-    { "priority": "High", "issue": "string", "solution": "string" }
+    { "priority": "High" | "Medium", "issue": "concise issue", "solution": "actionable fix" }
   ]
 }
 `;
+};
 
 
 exports.adaptiveNextStepPrompt = ({

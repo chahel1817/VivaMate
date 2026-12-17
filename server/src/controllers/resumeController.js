@@ -3,6 +3,7 @@ const mammoth = require("mammoth");
 const aiPrompt = require("../utils/aiPrompt");
 const aiController = require("./aiController");
 const resumeQueue = require("../queues/resumeQueue");
+const { parseResumeDeterministically } = require("../utils/atsParser");
 
 /**
  * Extracts plain text from a PDF or DOCX buffer.
@@ -81,11 +82,22 @@ exports.analyzeResume = async (req, res) => {
             return res.status(400).json({ success: false, message: "Could not extract text from the file" });
         }
 
+        const targetRole = String(req.body?.targetRole || "").trim();
+        const experienceLevel = String(req.body?.experienceLevel || "").trim();
+        const jobDescription = String(req.body?.jobDescription || "").trim();
+        const parsedMetrics = parseResumeDeterministically(resumeText, {
+            originalName: req.file.originalname,
+        });
+
         // 2. Add to Queue for background processing (trim overly long resumes for fast scoring)
         const job = await resumeQueue.add(`analyze-resume-${req.user}`, {
             resumeText: resumeText.slice(0, 6000),
             userId: req.user,
             originalName: req.file.originalname,
+            targetRole,
+            experienceLevel,
+            jobDescription: jobDescription.slice(0, 2000),
+            parsedMetrics,
         }, {
             attempts: 2,
             backoff: { type: 'exponential', delay: 2000 }

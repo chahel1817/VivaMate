@@ -482,7 +482,7 @@ exports.generateAdaptiveStep = async (context) => {
 exports.generateResumeData = async (prompt) => {
 	let content = null;
 	try {
-		content = await callOpenRouter(prompt, 0.2, 1600);
+		content = await callOpenRouter(prompt, 0.2, 1800);
 	} catch (err) {
 		if (OPENAI_API_KEY) content = await callOpenAI(prompt);
 		else throw err;

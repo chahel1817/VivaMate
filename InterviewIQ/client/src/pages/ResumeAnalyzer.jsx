@@ -34,10 +34,27 @@ import socket from '../services/socket';
 import { useAuth } from '../context/authContext';
 import toast from 'react-hot-toast';
 
+const TARGET_ROLES = [
+    'Auto-Detect',
+    'Frontend Developer',
+    'Full-Stack Developer',
+    'Backend Engineer',
+    'React / Next.js Developer',
+    'Software Engineer',
+    'DevOps / Cloud Engineer',
+    'Data / ML Engineer',
+];
+
+const EXPERIENCE_LEVELS = ['Fresher / Intern', 'Junior (0–2 yrs)', 'Mid-Level (2–5 yrs)', 'Senior (5+ yrs)'];
+
 const ResumeAnalyzer = () => {
     const { isDarkMode } = useTheme();
     const { user } = useAuth();
     const [file, setFile] = useState(null);
+    const [targetRole, setTargetRole] = useState('');
+    const [experienceLevel, setExperienceLevel] = useState('Mid-Level (2–5 yrs)');
+    const [jobDescription, setJobDescription] = useState('');
+    const [showJdInput, setShowJdInput] = useState(false);
     const [loading, setLoading] = useState(false);
     const [isWaitingForWorker, setIsWaitingForWorker] = useState(false);
     const [activeJobId, setActiveJobId] = useState(null);
@@ -161,6 +178,15 @@ const ResumeAnalyzer = () => {
         setLoading(true);
         const formData = new FormData();
         formData.append('resume', file);
+        if (targetRole.trim() && targetRole !== 'Auto-Detect') {
+            formData.append('targetRole', targetRole.trim());
+        }
+        if (experienceLevel) {
+            formData.append('experienceLevel', experienceLevel);
+        }
+        if (jobDescription.trim()) {
+            formData.append('jobDescription', jobDescription.trim());
+        }
 
         try {
             const response = await api.post('/upload/resume/analyze', formData, {
@@ -279,82 +305,145 @@ const ResumeAnalyzer = () => {
 
                     {!result ? (
                         /* Upload Stage */
-                        <div className="max-w-2xl mx-auto animate-in fade-in slide-in-from-bottom-8 duration-1000">
+                        <div className="max-w-3xl mx-auto space-y-5 animate-in fade-in slide-in-from-bottom-4 duration-500">
+                            {/* Target Role & Compatibility Configuration */}
+                            <div className={`rounded-3xl border p-5 sm:p-6 ${isDarkMode ? 'bg-slate-800/80 border-slate-700' : 'bg-white border-slate-200 shadow-sm'} space-y-4`}>
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <div>
+                                        <h2 className="text-sm font-black uppercase tracking-wider flex items-center gap-2">
+                                            <Target size={16} className="text-green-500" /> Target Ideal Role
+                                        </h2>
+                                        <p className="text-xs opacity-60 mt-0.5">
+                                            Pick or type your ideal role (e.g., Frontend Developer) to measure exact ATS compatibility.
+                                        </p>
+                                    </div>
+                                    <select
+                                        value={experienceLevel}
+                                        onChange={(e) => setExperienceLevel(e.target.value)}
+                                        className={`text-xs font-bold px-3 py-2 rounded-xl border focus:outline-none focus:ring-2 focus:ring-green-500 ${isDarkMode ? 'bg-slate-900 border-slate-700 text-slate-200' : 'bg-slate-50 border-slate-200 text-slate-700'}`}
+                                    >
+                                        {EXPERIENCE_LEVELS.map((lvl) => (
+                                            <option key={lvl} value={lvl}>{lvl}</option>
+                                        ))}
+                                    </select>
+                                </div>
+
+                                <div className="flex flex-wrap gap-1.5">
+                                    {TARGET_ROLES.map((role) => {
+                                        const isSelected = (role === 'Auto-Detect' && !targetRole) || targetRole === role;
+                                        return (
+                                            <button
+                                                key={role}
+                                                type="button"
+                                                onClick={() => setTargetRole(role === 'Auto-Detect' ? '' : role)}
+                                                className={`px-3 py-1.5 rounded-full text-xs font-bold transition-all border ${
+                                                    isSelected
+                                                        ? 'bg-green-600 text-white border-green-600 shadow-sm'
+                                                        : isDarkMode
+                                                            ? 'bg-slate-900/60 border-slate-700 text-slate-300 hover:border-slate-500'
+                                                            : 'bg-slate-50 border-slate-200 text-slate-600 hover:border-slate-300'
+                                                }`}
+                                            >
+                                                {role}
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+
+                                <div className="flex flex-col sm:flex-row gap-2.5">
+                                    <input
+                                        type="text"
+                                        value={targetRole}
+                                        onChange={(e) => setTargetRole(e.target.value)}
+                                        placeholder="Or type custom role (e.g. Senior React Frontend Engineer)..."
+                                        className={`flex-1 px-3.5 py-2.5 rounded-xl text-xs font-medium border focus:outline-none focus:ring-2 focus:ring-green-500 ${isDarkMode ? 'bg-slate-900 border-slate-700 text-white placeholder-slate-500' : 'bg-slate-50 border-slate-200 text-slate-900 placeholder-slate-400'}`}
+                                    />
+                                    <button
+                                        type="button"
+                                        onClick={() => setShowJdInput((v) => !v)}
+                                        className={`px-3.5 py-2.5 rounded-xl text-xs font-bold border transition-all shrink-0 ${isDarkMode ? 'bg-slate-900 border-slate-700 text-slate-300 hover:bg-slate-700' : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'}`}
+                                    >
+                                        {showJdInput ? 'Hide Job Description' : '+ Paste Job Description'}
+                                    </button>
+                                </div>
+
+                                {showJdInput && (
+                                    <textarea
+                                        value={jobDescription}
+                                        onChange={(e) => setJobDescription(e.target.value)}
+                                        rows={3}
+                                        placeholder="Paste target Job Description here for exact keyword & requirement matching..."
+                                        className={`w-full p-3 rounded-xl text-xs border resize-none focus:outline-none focus:ring-2 focus:ring-green-500 ${isDarkMode ? 'bg-slate-900 border-slate-700 text-white placeholder-slate-500' : 'bg-slate-50 border-slate-200 text-slate-900 placeholder-slate-400'}`}
+                                    />
+                                )}
+                            </div>
+
                             <div
                                 onDragOver={handleDragOver}
                                 onDragLeave={handleDragLeave}
                                 onDrop={handleDrop}
                                 className={`
-                                    relative rounded-[24px] sm:rounded-[48px] border-4 border-dashed p-6 sm:p-16 transition-all duration-500
-                                    ${isDragging ? 'border-green-500 bg-green-500/5 scale-[1.02]' :
+                                    relative rounded-3xl border-2 border-dashed p-6 sm:p-10 transition-all duration-300
+                                    ${isDragging ? 'border-green-500 bg-green-500/5 scale-[1.01]' :
                                         file ? 'border-green-500 bg-green-500/5' :
-                                            isDarkMode ? 'border-slate-800 bg-slate-800/30' : 'border-slate-200 bg-white shadow-2xl shadow-slate-200/40'}
+                                            isDarkMode ? 'border-slate-700 bg-slate-800/40' : 'border-slate-300 bg-white shadow-sm'}
                                 `}
                             >
                                 <div className="flex flex-col items-center text-center">
                                     <div className={`
-                                        w-28 h-28 rounded-[32px] flex items-center justify-center mb-10 
-                                        transition-all duration-500 relative group
-                                        ${file ? 'bg-green-600 text-white rotate-6 scale-110 shadow-2xl shadow-green-500/20' :
-                                            isDarkMode ? 'bg-slate-700 text-slate-500' : 'bg-slate-100 text-slate-400 opacity-80'}
+                                        w-16 h-16 rounded-2xl flex items-center justify-center mb-5 transition-all duration-300
+                                        ${file ? 'bg-green-600 text-white shadow-lg shadow-green-500/20' :
+                                            isDarkMode ? 'bg-slate-700 text-slate-400' : 'bg-slate-100 text-slate-500'}
                                     `}>
-                                        <div className="absolute inset-0 bg-current opacity-10 blur-xl group-hover:opacity-20 transition-opacity" />
-                                        {file ? <ShieldCheck size={48} /> : <Upload size={48} />}
+                                        {file ? <ShieldCheck size={32} /> : <Upload size={32} />}
                                     </div>
 
                                     {loading || isWaitingForWorker ? (
-                                        <div className="space-y-8 w-full max-w-xs">
-                                            <div className="flex flex-col items-center gap-4">
-                                                <RefreshCcw className="animate-spin text-green-500" size={40} />
-                                                <div className="space-y-1">
-                                                    <h3 className="text-2xl font-black uppercase tracking-tighter">
-                                                        {isWaitingForWorker ? 'AI is Thinking' : 'De-coding Resume'}
+                                        <div className="space-y-5 w-full max-w-xs">
+                                            <div className="flex flex-col items-center gap-3">
+                                                <RefreshCcw className="animate-spin text-green-500" size={32} />
+                                                <div>
+                                                    <h3 className="text-lg font-black uppercase tracking-tight">
+                                                        {isWaitingForWorker ? 'Running ATS Scan' : 'Extracting Resume'}
                                                     </h3>
-                                                    <p className="text-[10px] font-black uppercase tracking-widest opacity-40">
-                                                        {isWaitingForWorker ? 'Scoring your resume & checking ATS fit' : 'Running Initial File Scan'}
+                                                    <p className="text-xs opacity-60 mt-0.5">
+                                                        {isWaitingForWorker
+                                                            ? `Checking fit for ${targetRole || 'your target role'}…`
+                                                            : 'Parsing PDF / DOCX structure'}
                                                     </p>
                                                 </div>
                                             </div>
-                                            <div className="h-2 w-full bg-slate-200/10 rounded-full overflow-hidden relative">
+                                            <div className="h-2 w-full bg-slate-500/15 rounded-full overflow-hidden">
                                                 <div className={`h-full bg-green-500 rounded-full ${isWaitingForWorker ? 'animate-[pulse_1.5s_infinite]' : 'animate-progress origin-left'}`} />
                                             </div>
-                                            {isWaitingForWorker && (
-                                                <p className="text-[10px] font-semibold opacity-50 text-center animate-pulse">
-                                                    Usually completes in a few seconds…
-                                                </p>
-                                            )}
                                         </div>
                                     ) : (
                                         <>
-                                            <div className="space-y-2 mb-12">
-                                                <h3 className="text-xl sm:text-3xl font-black tracking-tight break-all sm:break-normal">{file ? file.name : 'Boost Your Ranking'}</h3>
-                                                <p className="text-sm font-bold opacity-40 max-w-xs mx-auto">
-                                                    Upload your PDF to reveal the invisible rejection blocks that ATS bots use to shortlist candidates.
+                                            <div className="space-y-1.5 mb-6">
+                                                <h3 className="text-lg sm:text-2xl font-black tracking-tight break-all sm:break-normal">
+                                                    {file ? file.name : 'Upload Your Resume (PDF or DOCX)'}
+                                                </h3>
+                                                <p className="text-xs sm:text-sm opacity-60 max-w-md mx-auto">
+                                                    Get an enterprise-grade ATS score, missing role skills, contact & formatting checks, and bullet rewrites.
                                                 </p>
                                             </div>
 
-                                            <div className="flex flex-col sm:flex-row gap-4 items-center w-full max-w-sm">
-                                                <label className="flex-1 w-full py-5 bg-green-600 hover:bg-green-700 text-white rounded-2xl font-black text-xs uppercase tracking-widest cursor-pointer transition-all active:scale-95 shadow-xl shadow-green-900/40 flex items-center justify-center gap-2">
-                                                    <FileText size={18} />
+                                            <div className="flex flex-col sm:flex-row gap-3 items-center w-full max-w-sm">
+                                                <label className="flex-1 w-full py-3.5 bg-green-600 hover:bg-green-700 text-white rounded-xl font-bold text-xs uppercase tracking-wider cursor-pointer transition-all active:scale-95 shadow-lg shadow-green-900/20 flex items-center justify-center gap-2">
+                                                    <FileText size={16} />
                                                     {file ? 'Change File' : 'Select PDF / DOCX'}
                                                     <input type="file" className="hidden" accept=".pdf,.doc,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/msword" onChange={handleFileChange} />
                                                 </label>
                                                 {file && (
                                                     <button
                                                         onClick={handleUpload}
-                                                        className={`flex-1 w-full py-5 rounded-2xl font-black text-xs uppercase tracking-widest flex items-center justify-center gap-2 transition-all hover:-translate-y-1 shadow-xl
-                                                            ${isDarkMode ? 'bg-white text-slate-900 shadow-white/10' : 'bg-slate-900 text-white shadow-slate-900/20'}`}
+                                                        className={`flex-1 w-full py-3.5 rounded-xl font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-2 transition-all hover:-translate-y-0.5 shadow-lg
+                                                            ${isDarkMode ? 'bg-white text-slate-900' : 'bg-slate-900 text-white'}`}
                                                     >
-                                                        <Sparkles size={18} />
-                                                        Analyze
+                                                        <Sparkles size={16} />
+                                                        Run ATS Scan
                                                     </button>
                                                 )}
-                                            </div>
-
-                                            <div className="mt-12 flex items-center gap-6 opacity-30 grayscale">
-                                                <div className="flex items-center gap-2 text-[10px] font-black uppercase"><ShieldCheck size={14} /> SECURE</div>
-                                                <div className="flex items-center gap-2 text-[10px] font-black uppercase"><Target size={14} /> ATS OPTIMIZED</div>
-                                                <div className="flex items-center gap-2 text-[10px] font-black uppercase"><Award size={14} /> PDF & DOCX</div>
                                             </div>
                                         </>
                                     )}
@@ -362,15 +451,15 @@ const ResumeAnalyzer = () => {
                             </div>
                         </div>
                     ) : (
-                        /* Compact Visual Dashboard */
-                        <div ref={reportRef} className="space-y-5 animate-in fade-in slide-in-from-bottom-4 duration-500">
+                        /* Compact High-Level ATS Dashboard */
+                        <div ref={reportRef} className="space-y-4 animate-in fade-in slide-in-from-bottom-4 duration-500">
 
-                            {/* 1. COMPACT HERO: SCORE RING + METRICS + KEYWORDS */}
+                            {/* 1. COMPACT HERO: ATS SCORE + ROLE COMPATIBILITY + CONTACT SIGNALS */}
                             <div className="grid lg:grid-cols-12 gap-4">
                                 {/* Score Card */}
                                 <div className={`lg:col-span-4 p-5 rounded-3xl border ${isDarkMode ? 'bg-slate-800/90 border-slate-700' : 'bg-white border-slate-200 shadow-sm'} flex flex-col items-center justify-center text-center`}>
-                                    <div className="relative mb-3">
-                                        <svg className="w-32 h-32 transform -rotate-90" viewBox="0 0 128 128">
+                                    <div className="relative mb-2.5">
+                                        <svg className="w-28 h-28 transform -rotate-90" viewBox="0 0 128 128">
                                             <circle cx="64" cy="64" r="54" className="stroke-slate-200 dark:stroke-slate-700 fill-none" strokeWidth="10" />
                                             <circle
                                                 cx="64"
@@ -386,65 +475,90 @@ const ResumeAnalyzer = () => {
                                         </svg>
                                         <div className="absolute inset-0 flex flex-col items-center justify-center">
                                             <span className="text-4xl font-black tracking-tight leading-none">{result.overallScore}</span>
-                                            <span className="text-[9px] font-bold uppercase tracking-widest opacity-50 mt-1">/ 100</span>
+                                            <span className="text-[9px] font-bold uppercase tracking-widest opacity-50 mt-1">ATS Score</span>
                                         </div>
                                     </div>
-                                    <div className={`px-3.5 py-1.5 rounded-full text-[11px] font-bold text-white ${result.overallScore >= 80 ? 'bg-green-600' : result.overallScore >= 60 ? 'bg-amber-500' : 'bg-rose-500'}`}>
+                                    <div className={`px-3 py-1 rounded-full text-[11px] font-bold text-white ${result.overallScore >= 80 ? 'bg-green-600' : result.overallScore >= 60 ? 'bg-amber-500' : 'bg-rose-500'}`}>
                                         {result.verdict || 'Analyzed'}
                                     </div>
+                                    {result.shortlistProbability && (
+                                        <p className="text-[11px] font-semibold opacity-70 mt-2">
+                                            Shortlist Odds: <span className={`font-black ${result.shortlistProbability === 'High' ? 'text-green-500' : result.shortlistProbability === 'Medium' ? 'text-amber-500' : 'text-rose-500'}`}>{result.shortlistProbability}</span>
+                                        </p>
+                                    )}
                                 </div>
 
-                                {/* Role + Key Metrics + Keyword Snapshot */}
-                                <div className={`lg:col-span-8 p-5 rounded-3xl border ${isDarkMode ? 'bg-slate-800/90 border-slate-700' : 'bg-white border-slate-200 shadow-sm'} flex flex-col justify-between gap-4`}>
+                                {/* Role Compatibility + Metrics + Quick ATS Checks */}
+                                <div className={`lg:col-span-8 p-5 rounded-3xl border ${isDarkMode ? 'bg-slate-800/90 border-slate-700' : 'bg-white border-slate-200 shadow-sm'} flex flex-col justify-between gap-3.5`}>
                                     <div className="flex flex-wrap items-start justify-between gap-2">
                                         <div>
-                                            <div className="flex items-center gap-2 text-green-500">
-                                                <UserCircle size={20} />
-                                                <h2 className="text-lg sm:text-xl font-black tracking-tight">
-                                                    {result.detectedRole?.role || 'Target Role'}
+                                            <div className="flex flex-wrap items-center gap-2">
+                                                <UserCircle size={18} className="text-green-500" />
+                                                <h2 className="text-base sm:text-lg font-black tracking-tight">
+                                                    Target: {result.roleCompatibility?.targetRole || result.targetRoleUsed || result.detectedRole?.role || 'Target Role'}
                                                 </h2>
+                                                {result.roleCompatibility?.levelFit && (
+                                                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                                                        result.roleCompatibility.levelFit === 'Strong Fit'
+                                                            ? 'bg-green-500/15 text-green-500'
+                                                            : result.roleCompatibility.levelFit === 'Partial Fit'
+                                                                ? 'bg-amber-500/15 text-amber-500'
+                                                                : 'bg-rose-500/15 text-rose-500'
+                                                    }`}>
+                                                        {result.roleCompatibility.levelFit}
+                                                    </span>
+                                                )}
                                             </div>
-                                            <p className="text-xs sm:text-sm opacity-70 mt-1">
-                                                {result.jdMatch?.text || result.jobTitleAlignment?.analysis || 'ATS compatibility & role fit summary.'}
+                                            <p className="text-xs opacity-75 mt-1">
+                                                {result.roleCompatibility?.summary || result.jdMatch?.text || result.jobTitleAlignment?.analysis}
                                             </p>
                                         </div>
-                                        {result.detectedRole?.industry && (
+                                        {result.detectedRole?.role && (
                                             <span className={`text-[10px] font-bold px-2.5 py-1 rounded-full ${isDarkMode ? 'bg-slate-700 text-slate-300' : 'bg-slate-100 text-slate-600'}`}>
-                                                {result.detectedRole.industry}
+                                                Detected: {result.detectedRole.role}
                                             </span>
                                         )}
                                     </div>
 
                                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-3 border-t border-slate-500/10">
-                                        <ProgressBar percent={result.jdMatch?.overall ?? 0} label="JD Match" colorClass="bg-green-500" />
+                                        <ProgressBar percent={result.roleCompatibility?.matchPercent ?? result.jdMatch?.overall ?? 0} label="Role Fit" colorClass="bg-green-500" />
                                         <ProgressBar percent={result.jobTitleAlignment?.score ?? 0} label="Title Fit" colorClass="bg-indigo-500" />
-                                        <ProgressBar percent={result.quantification?.score ?? 0} label="Impact" colorClass="bg-amber-500" />
+                                        <ProgressBar percent={result.atsMetrics?.bullets?.quantificationRate ?? result.quantification?.score ?? 0} label="Quantified" colorClass="bg-amber-500" />
                                         <ProgressBar percent={result.benchmarks?.yourPercentile ?? 0} label="Percentile" colorClass="bg-emerald-500" />
                                     </div>
 
-                                    <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-500/10">
-                                        <span className="text-[10px] font-bold uppercase tracking-wider opacity-50 mr-1">Keywords:</span>
-                                        {result.keywords?.matched?.slice(0, 7).map((kw, i) => (
-                                            <span key={`m-${i}`} className="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-green-500/10 text-green-500 border border-green-500/20">
-                                                ✓ {kw}
+                                    {/* Deterministic Contact & Parser Strip */}
+                                    {result.atsMetrics && (
+                                        <div className="flex flex-wrap items-center gap-1.5 pt-2.5 border-t border-slate-500/10 text-[11px] font-semibold">
+                                            {[
+                                                { label: 'Email', ok: result.atsMetrics.contact?.email },
+                                                { label: 'Phone', ok: result.atsMetrics.contact?.phone },
+                                                { label: 'LinkedIn', ok: result.atsMetrics.contact?.linkedin },
+                                                { label: 'GitHub', ok: result.atsMetrics.contact?.github },
+                                            ].map((c) => (
+                                                <span key={c.label} className={`px-2 py-0.5 rounded-md border ${c.ok ? 'bg-green-500/10 text-green-500 border-green-500/20' : 'bg-rose-500/10 text-rose-500 border-rose-500/20'}`}>
+                                                    {c.ok ? '✓' : '✗'} {c.label}
+                                                </span>
+                                            ))}
+                                            <span className={`px-2 py-0.5 rounded-md ${isDarkMode ? 'bg-slate-700 text-slate-300' : 'bg-slate-100 text-slate-700'}`}>
+                                                {result.atsMetrics.wordCount} words (~{result.atsMetrics.estimatedPages}p)
                                             </span>
-                                        ))}
-                                        {result.keywords?.missing?.slice(0, 4).map((kw, i) => (
-                                            <span key={`miss-${i}`} className="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-rose-500/10 text-rose-500 border border-rose-500/20">
-                                                + {kw.term || kw}
+                                            <span className={`px-2 py-0.5 rounded-md ${isDarkMode ? 'bg-slate-700 text-slate-300' : 'bg-slate-100 text-slate-700'}`}>
+                                                Metrics: {result.atsMetrics.bullets?.quantifiedCount}/{result.atsMetrics.bullets?.totalDetected} bullets
                                             </span>
-                                        ))}
-                                    </div>
+                                        </div>
+                                    )}
                                 </div>
                             </div>
 
-                            {/* 2. TABBED DETAILS (NO LONG SCROLLING) */}
+                            {/* 2. 4-TAB DETAILED ATS PANEL (NO LONG SCROLLING) */}
                             <div className={`rounded-3xl border overflow-hidden ${isDarkMode ? 'bg-slate-800/90 border-slate-700' : 'bg-white border-slate-200 shadow-sm'}`}>
                                 <div className={`flex flex-wrap items-center gap-2 p-3 border-b ${isDarkMode ? 'border-slate-700 bg-slate-900/40' : 'border-slate-100 bg-slate-50/70'}`}>
                                     {[
-                                        { id: 'fixes', label: 'Issues & Quick Fixes', icon: AlertTriangle },
+                                        { id: 'fixes', label: 'Overview & Fixes', icon: AlertTriangle },
+                                        { id: 'skills', label: 'Role & Skills Match', icon: Target },
                                         { id: 'rewrites', label: 'Bullet Upgrades', icon: TrendingUp },
-                                        { id: 'ats', label: 'ATS Breakdown', icon: Briefcase },
+                                        { id: 'ats', label: 'ATS Rubric & Stats', icon: Briefcase },
                                     ].map((tab) => {
                                         const Icon = tab.icon;
                                         const active = activeTab === tab.id;
@@ -453,7 +567,7 @@ const ResumeAnalyzer = () => {
                                                 key={tab.id}
                                                 type="button"
                                                 onClick={() => setActiveTab(tab.id)}
-                                                className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all ${
+                                                className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition-all ${
                                                     active
                                                         ? 'bg-green-600 text-white shadow-sm'
                                                         : isDarkMode
@@ -471,42 +585,40 @@ const ResumeAnalyzer = () => {
                                 <div className="p-5">
                                     {activeTab === 'fixes' && (
                                         <div className="grid md:grid-cols-2 gap-5">
-                                            {/* Left: Warnings & Missing Sections */}
                                             <div className="space-y-3">
                                                 <h4 className="text-xs font-black uppercase tracking-wider text-rose-500 flex items-center gap-2">
-                                                    <Flag size={14} /> What Needs Attention
+                                                    <Flag size={14} /> Rejection Risks & Section Audit
                                                 </h4>
                                                 {result.redFlags?.slice(0, 3).map((flag, i) => (
-                                                    <div key={i} className={`p-3.5 rounded-2xl border ${isDarkMode ? 'bg-rose-500/5 border-rose-500/20' : 'bg-rose-50/60 border-rose-200'}`}>
+                                                    <div key={i} className={`p-3 rounded-2xl border ${isDarkMode ? 'bg-rose-500/5 border-rose-500/20' : 'bg-rose-50/60 border-rose-200'}`}>
                                                         <p className="text-xs font-bold text-rose-500 mb-0.5">{flag.message}</p>
                                                         <p className="text-xs opacity-75">{flag.solution}</p>
                                                     </div>
                                                 ))}
-                                                {result.missingSections?.length > 0 && (
-                                                    <div className={`p-3.5 rounded-2xl border ${isDarkMode ? 'bg-amber-500/5 border-amber-500/20' : 'bg-amber-50/60 border-amber-200'}`}>
-                                                        <p className="text-xs font-bold text-amber-500 mb-1">Missing Sections</p>
-                                                        <div className="flex flex-wrap gap-1.5">
-                                                            {result.missingSections.map((sec, i) => (
-                                                                <span key={i} className="text-[11px] font-semibold px-2 py-0.5 rounded bg-amber-500/15 text-amber-500">{sec}</span>
-                                                            ))}
-                                                        </div>
-                                                    </div>
-                                                )}
-                                                {(!result.redFlags?.length && !result.missingSections?.length) && (
-                                                    <div className="flex items-center gap-2.5 text-green-500 bg-green-500/10 p-3.5 rounded-2xl border border-green-500/20 text-xs font-bold">
-                                                        <CheckCircle2 size={16} /> No major rejection risks detected.
+                                                {result.sectionAudit?.length > 0 && (
+                                                    <div className="grid grid-cols-2 gap-2">
+                                                        {result.sectionAudit.slice(0, 6).map((sec, i) => (
+                                                            <div key={i} className={`p-2.5 rounded-xl border ${isDarkMode ? 'bg-slate-900/50 border-slate-700' : 'bg-slate-50 border-slate-200'}`}>
+                                                                <div className="flex items-center justify-between text-[11px] font-bold">
+                                                                    <span>{sec.section}</span>
+                                                                    <span className={sec.status === 'Strong' ? 'text-green-500' : sec.status === 'Needs Work' ? 'text-amber-500' : 'text-rose-500'}>
+                                                                        {sec.status}
+                                                                    </span>
+                                                                </div>
+                                                                {sec.note && <p className="text-[10px] opacity-60 mt-0.5 line-clamp-1">{sec.note}</p>}
+                                                            </div>
+                                                        ))}
                                                     </div>
                                                 )}
                                             </div>
 
-                                            {/* Right: Top Recommendations */}
                                             <div className="space-y-3">
                                                 <h4 className="text-xs font-black uppercase tracking-wider text-indigo-400 flex items-center gap-2">
-                                                    <ListChecks size={14} /> Top Action Items
+                                                    <ListChecks size={14} /> Priority Action Checklist
                                                 </h4>
                                                 {result.improvements?.slice(0, 3).map((imp, i) => (
-                                                    <div key={i} className={`p-3.5 rounded-2xl border ${isDarkMode ? 'bg-slate-900/50 border-slate-700' : 'bg-slate-50 border-slate-200'}`}>
-                                                        <div className="flex items-center justify-between mb-1">
+                                                    <div key={i} className={`p-3 rounded-2xl border ${isDarkMode ? 'bg-slate-900/50 border-slate-700' : 'bg-slate-50 border-slate-200'}`}>
+                                                        <div className="flex items-center justify-between mb-0.5">
                                                             <span className="text-xs font-bold">{imp.issue}</span>
                                                             <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${imp.priority === 'High' ? 'bg-rose-500/15 text-rose-500' : 'bg-amber-500/15 text-amber-500'}`}>
                                                                 {imp.priority || 'Tip'}
@@ -517,12 +629,63 @@ const ResumeAnalyzer = () => {
                                                 ))}
                                                 <div className="flex flex-wrap gap-2 pt-1">
                                                     <span className={`text-[11px] font-semibold px-2.5 py-1 rounded-lg ${isDarkMode ? 'bg-slate-900 text-slate-300' : 'bg-slate-100 text-slate-700'}`}>
-                                                        Layout: {result.formatting?.isOneColumn ? 'Single Column ✓' : 'Multi-Column'}
+                                                        Layout: {result.formatting?.isOneColumn ? 'Single Column ✓' : 'Multi-Column ⚠'}
                                                     </span>
                                                     <span className={`text-[11px] font-semibold px-2.5 py-1 rounded-lg ${isDarkMode ? 'bg-slate-900 text-slate-300' : 'bg-slate-100 text-slate-700'}`}>
-                                                        Headings: {result.formatting?.hasStandardHeadings !== false ? 'Standard ✓' : 'Non-Standard'}
+                                                        Headings: {result.formatting?.hasStandardHeadings !== false ? 'ATS Standard ✓' : 'Non-Standard ⚠'}
+                                                    </span>
+                                                    <span className={`text-[11px] font-semibold px-2.5 py-1 rounded-lg ${isDarkMode ? 'bg-slate-900 text-slate-300' : 'bg-slate-100 text-slate-700'}`}>
+                                                        Format: {result.formatting?.fileType || 'PDF'} ✓
                                                     </span>
                                                 </div>
+                                            </div>
+                                        </div>
+                                    )}
+
+                                    {activeTab === 'skills' && (
+                                        <div className="grid md:grid-cols-2 gap-5">
+                                            <div className="space-y-3">
+                                                <div>
+                                                    <h4 className="text-xs font-black uppercase tracking-wider text-green-500 mb-2">Matched Role Skills</h4>
+                                                    <div className="flex flex-wrap gap-1.5">
+                                                        {result.keywords?.matched?.length ? result.keywords.matched.map((kw, i) => (
+                                                            <span key={i} className="px-2.5 py-1 rounded-lg text-xs font-semibold bg-green-500/10 text-green-500 border border-green-500/20">✓ {kw}</span>
+                                                        )) : <span className="text-xs opacity-60">None detected</span>}
+                                                    </div>
+                                                </div>
+                                                {result.synonyms?.length > 0 && (
+                                                    <div>
+                                                        <h4 className="text-xs font-black uppercase tracking-wider opacity-60 mb-2">Semantic ATS Matches</h4>
+                                                        <div className="space-y-1.5">
+                                                            {result.synonyms.slice(0, 4).map((syn, i) => (
+                                                                <div key={i} className={`text-xs px-3 py-1.5 rounded-lg border ${isDarkMode ? 'bg-slate-900/50 border-slate-700' : 'bg-slate-50 border-slate-200'}`}>
+                                                                    <span className="opacity-70">{syn.original}</span> → <span className="font-bold text-green-500">{syn.inferred}</span>
+                                                                </div>
+                                                            ))}
+                                                        </div>
+                                                    </div>
+                                                )}
+                                            </div>
+
+                                            <div className="space-y-3">
+                                                <div>
+                                                    <h4 className="text-xs font-black uppercase tracking-wider text-rose-500 mb-2">Missing Must-Have Skills</h4>
+                                                    <div className="flex flex-wrap gap-1.5">
+                                                        {(result.keywords?.missingRequired?.length ? result.keywords.missingRequired : result.keywords?.missing?.map((k) => k.term || k))?.map((kw, i) => (
+                                                            <span key={i} className="px-2.5 py-1 rounded-lg text-xs font-semibold bg-rose-500/10 text-rose-500 border border-rose-500/20">+ {kw}</span>
+                                                        ))}
+                                                    </div>
+                                                </div>
+                                                {result.keywords?.missingPreferred?.length > 0 && (
+                                                    <div>
+                                                        <h4 className="text-xs font-black uppercase tracking-wider text-amber-500 mb-2">Nice-to-Have Skills</h4>
+                                                        <div className="flex flex-wrap gap-1.5">
+                                                            {result.keywords.missingPreferred.map((kw, i) => (
+                                                                <span key={i} className="px-2.5 py-1 rounded-lg text-xs font-semibold bg-amber-500/10 text-amber-500 border border-amber-500/20">+ {kw}</span>
+                                                            ))}
+                                                        </div>
+                                                    </div>
+                                                )}
                                             </div>
                                         </div>
                                     )}
@@ -536,7 +699,7 @@ const ResumeAnalyzer = () => {
                                                         <p className="text-xs opacity-60 italic mt-0.5">"{rewrite.before}"</p>
                                                     </div>
                                                     <div className="p-2.5 rounded-xl bg-green-500/10 border border-green-500/20">
-                                                        <span className="text-[10px] font-bold uppercase tracking-wider text-green-500">Improved</span>
+                                                        <span className="text-[10px] font-bold uppercase tracking-wider text-green-500">ATS-Optimized</span>
                                                         <p className="text-xs font-semibold text-green-400 mt-0.5">{rewrite.after}</p>
                                                     </div>
                                                     {rewrite.impact && (
@@ -554,7 +717,7 @@ const ResumeAnalyzer = () => {
                                     {activeTab === 'ats' && (
                                         <div className="grid md:grid-cols-2 gap-5">
                                             <div className="space-y-3">
-                                                <h4 className="text-xs font-black uppercase tracking-wider opacity-60">Section Coverage</h4>
+                                                <h4 className="text-xs font-black uppercase tracking-wider opacity-60">Section Coverage & Title Fit</h4>
                                                 {result.sectionDensity?.map((sec, i) => (
                                                     <ProgressBar
                                                         key={i}
@@ -572,19 +735,19 @@ const ResumeAnalyzer = () => {
                                             </div>
 
                                             <div className="space-y-3">
-                                                <h4 className="text-xs font-black uppercase tracking-wider opacity-60">Score Breakdown</h4>
+                                                <h4 className="text-xs font-black uppercase tracking-wider opacity-60">Weighted ATS Rubric</h4>
                                                 {result.breakdown && (
                                                     <div className="grid grid-cols-2 gap-2.5">
                                                         {Object.entries(result.breakdown).map(([key, val]) => (
                                                             <div key={key} className={`p-3 rounded-xl border ${isDarkMode ? 'bg-slate-900/50 border-slate-700' : 'bg-slate-50 border-slate-200'}`}>
-                                                                <div className="text-[10px] font-bold uppercase opacity-50">{key}</div>
+                                                                <div className="text-[10px] font-bold uppercase opacity-50">{key.replace(/([A-Z])/g, ' $1')}</div>
                                                                 <div className="text-base font-black text-green-500">{val?.score ?? 0}<span className="text-xs opacity-50">/{val?.max ?? 10}</span></div>
                                                             </div>
                                                         ))}
                                                     </div>
                                                 )}
                                                 {result.formatting?.issues?.length > 0 && (
-                                                    <div className="text-xs text-amber-500 space-y-1">
+                                                    <div className={`p-3 rounded-xl border text-xs space-y-1 ${isDarkMode ? 'bg-amber-500/5 border-amber-500/20 text-amber-300' : 'bg-amber-50 border-amber-200 text-amber-700'}`}>
                                                         {result.formatting.issues.map((iss, i) => <p key={i}>• {iss}</p>)}
                                                     </div>
                                                 )}
