@@ -42,6 +42,7 @@ const ResumeAnalyzer = () => {
     const [isWaitingForWorker, setIsWaitingForWorker] = useState(false);
     const [activeJobId, setActiveJobId] = useState(null);
     const [result, setResult] = useState(null);
+    const [activeTab, setActiveTab] = useState('fixes');
     const [isDragging, setIsDragging] = useState(false);
     const [downloading, setDownloading] = useState(false);
     const reportRef = useRef(null);
@@ -238,7 +239,7 @@ const ResumeAnalyzer = () => {
     return (
         <>
             <Navbar />
-            <div className={`min-h-screen ${isDarkMode ? 'bg-[#0F172A] text-white' : 'bg-[#F8FAFC] text-slate-900'} py-8 sm:py-12 px-3 sm:px-6 relative overflow-hidden`}>
+            <div className={`min-h-screen ${isDarkMode ? 'bg-[#0F172A] text-white' : 'bg-[#F8FAFC] text-slate-900'} py-6 sm:py-8 px-3 sm:px-6 relative overflow-hidden`}>
                 {/* Background Blobs */}
                 <div className="absolute top-0 left-1/4 w-96 h-96 bg-green-500/5 blur-[120px] rounded-full pointer-events-none" />
                 <div className="absolute bottom-0 right-1/4 w-96 h-96 bg-indigo-500/5 blur-[120px] rounded-full pointer-events-none" />
@@ -246,17 +247,34 @@ const ResumeAnalyzer = () => {
                 <div className="max-w-6xl mx-auto relative z-10">
 
                     {/* Header */}
-                    <div className="text-center mb-16 animate-in fade-in slide-in-from-top-4 duration-1000">
-                        <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-green-500/10 text-green-500 text-[10px] font-black uppercase tracking-[0.2em] mb-6">
-                            <Zap size={14} className="fill-current" />
-                            <span>Neural ATS Scanner v4.0</span>
+                    <div className={`flex flex-col sm:flex-row sm:items-center ${result ? 'sm:justify-between mb-6 text-left' : 'text-center justify-center mb-10'} gap-4`}>
+                        <div>
+                            <h1 className="text-3xl sm:text-4xl font-black tracking-tighter leading-none">
+                                Resume <span className="text-green-500">Clinic.</span>
+                            </h1>
+                            <p className="text-sm font-medium opacity-60 mt-1.5">
+                                Instant ATS compatibility score, keyword gaps, and actionable resume upgrades.
+                            </p>
                         </div>
-                        <h1 className="text-3xl sm:text-5xl md:text-6xl font-black tracking-tighter mb-4 leading-none">
-                            Resume <span className="text-green-500">Clinic.</span>
-                        </h1>
-                        <p className={`text-sm sm:text-lg max-w-2xl mx-auto font-medium opacity-60 px-2`}>
-                            Simulating recruiter decision-making models to find rejection triggers before they do.
-                        </p>
+                        {result && (
+                            <div className="flex items-center gap-2.5 shrink-0">
+                                <button
+                                    onClick={() => { setResult(null); setActiveTab('fixes'); }}
+                                    className={`flex items-center gap-2 px-4 py-2.5 rounded-xl font-bold text-xs uppercase tracking-wider border transition-all active:scale-95 ${isDarkMode ? 'bg-slate-800 border-slate-700 hover:bg-slate-700 text-slate-200' : 'bg-white border-slate-200 hover:bg-slate-50 text-slate-700'}`}
+                                >
+                                    <RefreshCcw size={14} />
+                                    New Scan
+                                </button>
+                                <button
+                                    onClick={downloadReport}
+                                    disabled={downloading}
+                                    className="flex items-center gap-2 px-4 py-2.5 bg-green-600 hover:bg-green-700 disabled:opacity-60 text-white rounded-xl font-bold text-xs uppercase tracking-wider transition-all active:scale-95 shadow-lg shadow-green-900/20"
+                                >
+                                    {downloading ? <RefreshCcw size={14} className="animate-spin" /> : <ArrowDown size={14} />}
+                                    {downloading ? 'Saving…' : 'Download PDF'}
+                                </button>
+                            </div>
+                        )}
                     </div>
 
                     {!result ? (
@@ -293,7 +311,7 @@ const ResumeAnalyzer = () => {
                                                         {isWaitingForWorker ? 'AI is Thinking' : 'De-coding Resume'}
                                                     </h3>
                                                     <p className="text-[10px] font-black uppercase tracking-widest opacity-40">
-                                                        {isWaitingForWorker ? 'Analyzing with Multi-Layer Neural Model' : 'Running Initial File Scan'}
+                                                        {isWaitingForWorker ? 'Scoring your resume & checking ATS fit' : 'Running Initial File Scan'}
                                                     </p>
                                                 </div>
                                             </div>
@@ -301,8 +319,8 @@ const ResumeAnalyzer = () => {
                                                 <div className={`h-full bg-green-500 rounded-full ${isWaitingForWorker ? 'animate-[pulse_1.5s_infinite]' : 'animate-progress origin-left'}`} />
                                             </div>
                                             {isWaitingForWorker && (
-                                                <p className="text-[9px] font-bold opacity-40 text-center animate-pulse italic">
-                                                    This takes ~15 seconds. You don't have to wait - we'll update the screen automatically.
+                                                <p className="text-[10px] font-semibold opacity-50 text-center animate-pulse">
+                                                    Usually completes in a few seconds…
                                                 </p>
                                             )}
                                         </div>
@@ -344,238 +362,238 @@ const ResumeAnalyzer = () => {
                             </div>
                         </div>
                     ) : (
-                        /* Unified Dashboard */
-                        <div className="space-y-8 animate-in fade-in slide-in-from-bottom-8 duration-1000">
+                        /* Compact Visual Dashboard */
+                        <div ref={reportRef} className="space-y-5 animate-in fade-in slide-in-from-bottom-4 duration-500">
 
-                            {/* Download button */}
-                            <div className="flex justify-end">
-                                <button
-                                    onClick={downloadReport}
-                                    disabled={downloading}
-                                    className="flex items-center gap-2 px-5 py-2.5 bg-green-600 hover:bg-green-700 disabled:opacity-60 text-white rounded-xl font-bold text-xs uppercase tracking-widest transition-all active:scale-95 shadow-lg shadow-green-900/30"
-                                >
-                                    {downloading
-                                        ? <RefreshCcw size={16} className="animate-spin" />
-                                        : <ArrowDown size={16} />
-                                    }
-                                    {downloading ? 'Generating…' : 'Download Report'}
-                                </button>
-                            </div>
-
-                            <div ref={reportRef}>
-
-                                {/* 1. SCORE & SUMMARY */}
-                                <div className="grid lg:grid-cols-12 gap-6">
-                                    <div className={`lg:col-span-4 p-5 sm:p-10 rounded-[24px] sm:rounded-[48px] border relative overflow-hidden ${isDarkMode ? 'bg-slate-800 border-slate-700' : 'bg-white border-slate-200 shadow-xl shadow-slate-200/30'} flex flex-col items-center justify-center text-center`}>
-                                        <div className="absolute top-0 right-0 p-6 opacity-5">
-                                            <Award size={120} />
-                                        </div>
-                                        <div className="relative mb-6">
-                                            <svg className="w-32 h-32 sm:w-48 sm:h-48 transform -rotate-90">
-                                                <circle cx="96" cy="96" r="86" className="stroke-slate-100 dark:stroke-slate-700 fill-none" strokeWidth="14" />
-                                                <circle cx="96" cy="96" r="86" stroke="currentColor" strokeWidth="14" strokeDasharray={2 * Math.PI * 86} strokeDashoffset={2 * Math.PI * 86 * (1 - result.overallScore / 100)} className={`fill-none ${result.overallScore >= 80 ? 'text-green-500' : result.overallScore >= 60 ? 'text-amber-500' : 'text-rose-500'} transition-all duration-1500`} strokeLinecap="round" />
-                                            </svg>
-                                            <div className="absolute inset-0 flex flex-col items-center justify-center">
-                                                <span className="text-5xl sm:text-7xl font-black tracking-tighter leading-none">{result.overallScore}</span>
-                                                <span className="text-[10px] font-black uppercase tracking-[0.4em] opacity-40 mt-1">Global Score</span>
-                                            </div>
-                                        </div>
-                                        <div className={`px-6 py-2 rounded-2xl text-[10px] font-black uppercase tracking-widest text-white shadow-lg ${result.overallScore >= 80 ? 'bg-green-500 shadow-green-500/20' : result.overallScore >= 60 ? 'bg-amber-500 shadow-amber-500/20' : 'bg-rose-500 shadow-rose-500/20'}`}>
-                                            Verdict: {result.verdict}
+                            {/* 1. COMPACT HERO: SCORE RING + METRICS + KEYWORDS */}
+                            <div className="grid lg:grid-cols-12 gap-4">
+                                {/* Score Card */}
+                                <div className={`lg:col-span-4 p-5 rounded-3xl border ${isDarkMode ? 'bg-slate-800/90 border-slate-700' : 'bg-white border-slate-200 shadow-sm'} flex flex-col items-center justify-center text-center`}>
+                                    <div className="relative mb-3">
+                                        <svg className="w-32 h-32 transform -rotate-90" viewBox="0 0 128 128">
+                                            <circle cx="64" cy="64" r="54" className="stroke-slate-200 dark:stroke-slate-700 fill-none" strokeWidth="10" />
+                                            <circle
+                                                cx="64"
+                                                cy="64"
+                                                r="54"
+                                                stroke="currentColor"
+                                                strokeWidth="10"
+                                                strokeDasharray={2 * Math.PI * 54}
+                                                strokeDashoffset={2 * Math.PI * 54 * (1 - (result.overallScore || 0) / 100)}
+                                                className={`fill-none ${result.overallScore >= 80 ? 'text-green-500' : result.overallScore >= 60 ? 'text-amber-500' : 'text-rose-500'} transition-all duration-1000`}
+                                                strokeLinecap="round"
+                                            />
+                                        </svg>
+                                        <div className="absolute inset-0 flex flex-col items-center justify-center">
+                                            <span className="text-4xl font-black tracking-tight leading-none">{result.overallScore}</span>
+                                            <span className="text-[9px] font-bold uppercase tracking-widest opacity-50 mt-1">/ 100</span>
                                         </div>
                                     </div>
-
-                                    <div className={`lg:col-span-8 p-5 sm:p-10 rounded-[24px] sm:rounded-[48px] border ${isDarkMode ? 'bg-slate-800 border-slate-700' : 'bg-white border-slate-200 shadow-xl shadow-slate-200/30'} flex flex-col justify-center relative overflow-hidden`}>
-                                        <div className="flex items-center gap-3 text-green-500 mb-4">
-                                            <UserCircle size={24} />
-                                            <h2 className="text-lg sm:text-2xl font-black uppercase tracking-tight break-words">{result.detectedRole?.role}</h2>
-                                        </div>
-                                        <p className="text-sm sm:text-lg font-medium opacity-60 mb-6 sm:mb-10 leading-relaxed italic break-words">"{result.summary}"</p>
-                                        <div className="grid grid-cols-2 gap-4 sm:gap-8 pt-6 sm:pt-8 border-t border-slate-500/10">
-                                            <ProgressBar percent={result.jdMatch?.overall} label="JD Match" colorClass="bg-green-500" />
-                                            <ProgressBar percent={result.jobTitleAlignment?.score} label="Title Fit" colorClass="bg-indigo-500" />
-                                            <ProgressBar percent={result.quantification?.score} label="Impact Score" colorClass="bg-amber-500" />
-                                            <ProgressBar percent={result.benchmarks?.yourPercentile} label="Market Percentile" colorClass="bg-emerald-500" />
-                                        </div>
+                                    <div className={`px-3.5 py-1.5 rounded-full text-[11px] font-bold text-white ${result.overallScore >= 80 ? 'bg-green-600' : result.overallScore >= 60 ? 'bg-amber-500' : 'bg-rose-500'}`}>
+                                        {result.verdict || 'Analyzed'}
                                     </div>
                                 </div>
 
-                                {/* 2. REJECTION BLOCKERS (VITAL) */}
-                                <div className="space-y-8 mt-16">
-                                    <SectionHeader title="Critical Rejection Blocks" icon={AlertTriangle} color="text-rose-500" />
-                                    <div className="grid md:grid-cols-2 gap-8 lg:gap-12">
-                                        {/* Red Flags combined with Missing Sections */}
-                                        <div className={`p-4 sm:p-8 rounded-[20px] sm:rounded-[40px] border border-rose-500/20 bg-rose-500/5 backdrop-blur-sm relative overflow-hidden`}>
-                                            <div className="absolute top-0 right-0 p-8 opacity-[0.03] text-rose-500">
-                                                <Flag size={120} />
+                                {/* Role + Key Metrics + Keyword Snapshot */}
+                                <div className={`lg:col-span-8 p-5 rounded-3xl border ${isDarkMode ? 'bg-slate-800/90 border-slate-700' : 'bg-white border-slate-200 shadow-sm'} flex flex-col justify-between gap-4`}>
+                                    <div className="flex flex-wrap items-start justify-between gap-2">
+                                        <div>
+                                            <div className="flex items-center gap-2 text-green-500">
+                                                <UserCircle size={20} />
+                                                <h2 className="text-lg sm:text-xl font-black tracking-tight">
+                                                    {result.detectedRole?.role || 'Target Role'}
+                                                </h2>
                                             </div>
-                                            <h4 className="text-[10px] font-black uppercase text-rose-500 mb-6 tracking-widest flex items-center gap-2">
-                                                <Flag size={16} /> Content Traps
-                                            </h4>
-                                            <div className="space-y-6 relative z-10">
-                                                {result.redFlags?.map((flag, i) => (
-                                                    <div key={i} className="flex gap-4 group">
-                                                        <div className="mt-1 flex-shrink-0 w-6 h-6 rounded-lg bg-rose-500/10 flex items-center justify-center">
-                                                            <XCircle size={16} className="text-rose-500" />
-                                                        </div>
-                                                        <div>
-                                                            <p className="text-sm font-black mb-1 break-words">{flag.message}</p>
-                                                            <p className="text-xs opacity-60 leading-relaxed font-medium break-words">{flag.solution}</p>
-                                                        </div>
-                                                    </div>
-                                                ))}
-                                                {result.missingSections?.map((section, i) => (
-                                                    <div key={i} className="flex gap-4">
-                                                        <div className="mt-1 flex-shrink-0 w-6 h-6 rounded-lg bg-rose-500/10 flex items-center justify-center">
-                                                            <AlertCircle size={16} className="text-rose-500" />
-                                                        </div>
-                                                        <p className="text-sm font-black">Missing Required Section: <span className="underline decoration-rose-500/30">{section}</span></p>
-                                                    </div>
-                                                ))}
-                                                {(!result.redFlags?.length && !result.missingSections?.length) && (
-                                                    <div className="flex items-center gap-3 text-green-500 bg-green-500/5 p-4 rounded-2xl border border-green-500/10">
-                                                        <CheckCircle2 size={18} />
-                                                        <p className="text-sm font-black uppercase tracking-tight">No content rejection triggers found.</p>
-                                                    </div>
-                                                )}
-                                            </div>
+                                            <p className="text-xs sm:text-sm opacity-70 mt-1">
+                                                {result.jdMatch?.text || result.jobTitleAlignment?.analysis || 'ATS compatibility & role fit summary.'}
+                                            </p>
                                         </div>
+                                        {result.detectedRole?.industry && (
+                                            <span className={`text-[10px] font-bold px-2.5 py-1 rounded-full ${isDarkMode ? 'bg-slate-700 text-slate-300' : 'bg-slate-100 text-slate-600'}`}>
+                                                {result.detectedRole.industry}
+                                            </span>
+                                        )}
+                                    </div>
 
-                                        {/* Formatting Blocks */}
-                                        <div className={`p-4 sm:p-8 rounded-[20px] sm:rounded-[40px] border border-amber-500/20 bg-amber-500/5 backdrop-blur-sm relative overflow-hidden`}>
-                                            <div className="absolute top-0 right-0 p-8 opacity-[0.03] text-amber-500">
-                                                <Layout size={120} />
-                                            </div>
-                                            <h4 className="text-[10px] font-black uppercase text-amber-500 mb-6 tracking-widest flex items-center gap-2">
-                                                <Layout size={16} /> Machine Readability
-                                            </h4>
-                                            <div className="space-y-6 relative z-10">
-                                                {result.formatting?.issues?.map((issue, i) => (
-                                                    <div key={i} className="flex gap-4">
-                                                        <div className="mt-1 flex-shrink-0 w-6 h-6 rounded-lg bg-amber-500/10 flex items-center justify-center">
-                                                            <ShieldCheck size={16} className="text-amber-500" />
-                                                        </div>
-                                                        <p className="text-sm font-black leading-relaxed break-words">{issue}</p>
+                                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-3 border-t border-slate-500/10">
+                                        <ProgressBar percent={result.jdMatch?.overall ?? 0} label="JD Match" colorClass="bg-green-500" />
+                                        <ProgressBar percent={result.jobTitleAlignment?.score ?? 0} label="Title Fit" colorClass="bg-indigo-500" />
+                                        <ProgressBar percent={result.quantification?.score ?? 0} label="Impact" colorClass="bg-amber-500" />
+                                        <ProgressBar percent={result.benchmarks?.yourPercentile ?? 0} label="Percentile" colorClass="bg-emerald-500" />
+                                    </div>
+
+                                    <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-500/10">
+                                        <span className="text-[10px] font-bold uppercase tracking-wider opacity-50 mr-1">Keywords:</span>
+                                        {result.keywords?.matched?.slice(0, 7).map((kw, i) => (
+                                            <span key={`m-${i}`} className="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-green-500/10 text-green-500 border border-green-500/20">
+                                                ✓ {kw}
+                                            </span>
+                                        ))}
+                                        {result.keywords?.missing?.slice(0, 4).map((kw, i) => (
+                                            <span key={`miss-${i}`} className="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-rose-500/10 text-rose-500 border border-rose-500/20">
+                                                + {kw.term || kw}
+                                            </span>
+                                        ))}
+                                    </div>
+                                </div>
+                            </div>
+
+                            {/* 2. TABBED DETAILS (NO LONG SCROLLING) */}
+                            <div className={`rounded-3xl border overflow-hidden ${isDarkMode ? 'bg-slate-800/90 border-slate-700' : 'bg-white border-slate-200 shadow-sm'}`}>
+                                <div className={`flex flex-wrap items-center gap-2 p-3 border-b ${isDarkMode ? 'border-slate-700 bg-slate-900/40' : 'border-slate-100 bg-slate-50/70'}`}>
+                                    {[
+                                        { id: 'fixes', label: 'Issues & Quick Fixes', icon: AlertTriangle },
+                                        { id: 'rewrites', label: 'Bullet Upgrades', icon: TrendingUp },
+                                        { id: 'ats', label: 'ATS Breakdown', icon: Briefcase },
+                                    ].map((tab) => {
+                                        const Icon = tab.icon;
+                                        const active = activeTab === tab.id;
+                                        return (
+                                            <button
+                                                key={tab.id}
+                                                type="button"
+                                                onClick={() => setActiveTab(tab.id)}
+                                                className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all ${
+                                                    active
+                                                        ? 'bg-green-600 text-white shadow-sm'
+                                                        : isDarkMode
+                                                            ? 'text-slate-400 hover:text-white hover:bg-slate-800'
+                                                            : 'text-slate-600 hover:text-slate-900 hover:bg-white'
+                                                }`}
+                                            >
+                                                <Icon size={14} />
+                                                {tab.label}
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+
+                                <div className="p-5">
+                                    {activeTab === 'fixes' && (
+                                        <div className="grid md:grid-cols-2 gap-5">
+                                            {/* Left: Warnings & Missing Sections */}
+                                            <div className="space-y-3">
+                                                <h4 className="text-xs font-black uppercase tracking-wider text-rose-500 flex items-center gap-2">
+                                                    <Flag size={14} /> What Needs Attention
+                                                </h4>
+                                                {result.redFlags?.slice(0, 3).map((flag, i) => (
+                                                    <div key={i} className={`p-3.5 rounded-2xl border ${isDarkMode ? 'bg-rose-500/5 border-rose-500/20' : 'bg-rose-50/60 border-rose-200'}`}>
+                                                        <p className="text-xs font-bold text-rose-500 mb-0.5">{flag.message}</p>
+                                                        <p className="text-xs opacity-75">{flag.solution}</p>
                                                     </div>
                                                 ))}
-                                                {(!result.formatting?.issues?.length) && (
-                                                    <div className="flex items-center gap-3 text-green-500 bg-green-500/5 p-4 rounded-2xl border border-green-500/10">
-                                                        <CheckCircle2 size={18} />
-                                                        <p className="text-sm font-black uppercase tracking-tight">Formatting is optimized for neural parsing.</p>
+                                                {result.missingSections?.length > 0 && (
+                                                    <div className={`p-3.5 rounded-2xl border ${isDarkMode ? 'bg-amber-500/5 border-amber-500/20' : 'bg-amber-50/60 border-amber-200'}`}>
+                                                        <p className="text-xs font-bold text-amber-500 mb-1">Missing Sections</p>
+                                                        <div className="flex flex-wrap gap-1.5">
+                                                            {result.missingSections.map((sec, i) => (
+                                                                <span key={i} className="text-[11px] font-semibold px-2 py-0.5 rounded bg-amber-500/15 text-amber-500">{sec}</span>
+                                                            ))}
+                                                        </div>
                                                     </div>
                                                 )}
-                                                <div className="pt-6 mt-6 border-t border-amber-500/10 grid grid-cols-2 gap-4">
-                                                    <div className="bg-white/5 p-3 rounded-xl border border-white/5">
-                                                        <div className="text-[9px] font-black opacity-30 uppercase tracking-widest mb-1">Parser Type</div>
-                                                        <div className="text-xs font-black uppercase">{result.formatting?.fileType || 'PDF Engine'}</div>
+                                                {(!result.redFlags?.length && !result.missingSections?.length) && (
+                                                    <div className="flex items-center gap-2.5 text-green-500 bg-green-500/10 p-3.5 rounded-2xl border border-green-500/20 text-xs font-bold">
+                                                        <CheckCircle2 size={16} /> No major rejection risks detected.
                                                     </div>
-                                                    <div className="bg-white/5 p-3 rounded-xl border border-white/5">
-                                                        <div className="text-[9px] font-black opacity-30 uppercase tracking-widest mb-1">Grid Flow</div>
-                                                        <div className="text-xs font-black uppercase">{result.formatting?.isOneColumn ? 'Single Column' : 'Hybrid Layout'}</div>
+                                                )}
+                                            </div>
+
+                                            {/* Right: Top Recommendations */}
+                                            <div className="space-y-3">
+                                                <h4 className="text-xs font-black uppercase tracking-wider text-indigo-400 flex items-center gap-2">
+                                                    <ListChecks size={14} /> Top Action Items
+                                                </h4>
+                                                {result.improvements?.slice(0, 3).map((imp, i) => (
+                                                    <div key={i} className={`p-3.5 rounded-2xl border ${isDarkMode ? 'bg-slate-900/50 border-slate-700' : 'bg-slate-50 border-slate-200'}`}>
+                                                        <div className="flex items-center justify-between mb-1">
+                                                            <span className="text-xs font-bold">{imp.issue}</span>
+                                                            <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${imp.priority === 'High' ? 'bg-rose-500/15 text-rose-500' : 'bg-amber-500/15 text-amber-500'}`}>
+                                                                {imp.priority || 'Tip'}
+                                                            </span>
+                                                        </div>
+                                                        <p className="text-xs opacity-70">{imp.solution}</p>
                                                     </div>
+                                                ))}
+                                                <div className="flex flex-wrap gap-2 pt-1">
+                                                    <span className={`text-[11px] font-semibold px-2.5 py-1 rounded-lg ${isDarkMode ? 'bg-slate-900 text-slate-300' : 'bg-slate-100 text-slate-700'}`}>
+                                                        Layout: {result.formatting?.isOneColumn ? 'Single Column ✓' : 'Multi-Column'}
+                                                    </span>
+                                                    <span className={`text-[11px] font-semibold px-2.5 py-1 rounded-lg ${isDarkMode ? 'bg-slate-900 text-slate-300' : 'bg-slate-100 text-slate-700'}`}>
+                                                        Headings: {result.formatting?.hasStandardHeadings !== false ? 'Standard ✓' : 'Non-Standard'}
+                                                    </span>
                                                 </div>
                                             </div>
                                         </div>
-                                    </div>
-                                </div>
+                                    )}
 
-                                {/* 3. ACTIONABLE FIXES */}
-                                <div className="space-y-8 mt-20">
-                                    <SectionHeader title="Priority Correction Roadmap" icon={Edit3} color="text-indigo-500" />
-                                    <div className="grid lg:grid-cols-2 gap-10 lg:gap-16">
-                                        {/* Structural Fixes */}
-                                        <div className={`p-5 sm:p-10 rounded-[20px] sm:rounded-[48px] border relative overflow-hidden ${isDarkMode ? 'bg-slate-800 border-slate-700 shadow-2xl' : 'bg-white border-slate-200 shadow-xl'}`}>
-                                            <div className="absolute top-0 right-0 p-8 opacity-[0.02]">
-                                                <ListChecks size={120} />
-                                            </div>
-                                            <h4 className="text-[10px] font-black uppercase opacity-40 mb-8 tracking-[0.3em] flex items-center gap-2">
-                                                <ListChecks size={16} className="text-indigo-500" /> Roadmap to Shortlist
-                                            </h4>
-                                            <div className="space-y-8 relative z-10">
-                                                {result.improvements?.map((imp, i) => (
-                                                    <div key={i} className="group relative pl-6 border-l-2 border-slate-500/10 hover:border-indigo-500 transition-colors">
-                                                        <div className="flex items-center justify-between mb-2">
-                                                            <span className={`text-[9px] font-black uppercase px-2.5 py-1 rounded-lg ${imp.priority === 'High' ? 'bg-rose-500/10 text-rose-500' : 'bg-amber-500/10 text-amber-500'}`}>
-                                                                {imp.priority} Priority
-                                                            </span>
-                                                            <ArrowRight size={14} className="opacity-0 group-hover:opacity-100 -translate-x-4 group-hover:translate-x-0 transition-all text-indigo-500" />
-                                                        </div>
-                                                        <h5 className="font-black text-[15px] mb-1.5 leading-tight break-words">{imp.issue}</h5>
-                                                        <p className="text-sm opacity-60 leading-relaxed font-medium break-words">{imp.solution}</p>
+                                    {activeTab === 'rewrites' && (
+                                        <div className="grid md:grid-cols-2 gap-4">
+                                            {result.bulletRewrites?.length ? result.bulletRewrites.slice(0, 4).map((rewrite, i) => (
+                                                <div key={i} className={`p-4 rounded-2xl border space-y-2.5 ${isDarkMode ? 'bg-slate-900/50 border-slate-700' : 'bg-slate-50 border-slate-200'}`}>
+                                                    <div>
+                                                        <span className="text-[10px] font-bold uppercase tracking-wider text-rose-400">Before</span>
+                                                        <p className="text-xs opacity-60 italic mt-0.5">"{rewrite.before}"</p>
                                                     </div>
-                                                ))}
-                                            </div>
-                                        </div>
-
-                                        {/* Bullet Optimization */}
-                                        <div className={`p-5 sm:p-10 rounded-[20px] sm:rounded-[48px] border relative overflow-hidden ${isDarkMode ? 'bg-slate-800 border-slate-700 shadow-2xl' : 'bg-white border-slate-200 shadow-xl'}`}>
-                                            <div className="absolute top-0 right-0 p-8 opacity-[0.02]">
-                                                <Percent size={120} />
-                                            </div>
-                                            <h4 className="text-[10px] font-black uppercase opacity-40 mb-8 tracking-[0.3em] flex items-center gap-2">
-                                                <TrendingUp size={16} className="text-green-500" /> Neural Bullet Rewrites
-                                            </h4>
-                                            <div className="space-y-8 relative z-10">
-                                                {result.bulletRewrites?.slice(0, 3).map((rewrite, i) => (
-                                                    <div key={i} className="space-y-4">
-                                                        <div className="p-4 bg-slate-500/5 rounded-2xl text-xs opacity-50 border border-dashed border-slate-500/30 italic leading-relaxed">
-                                                            "{rewrite.before}"
-                                                        </div>
-                                                        <div className="flex justify-center -my-4 relative z-20">
-                                                            <div className="bg-green-600 text-white p-1.5 rounded-full shadow-xl ring-4 ring-white dark:ring-slate-800"><TrendingUp size={14} /></div>
-                                                        </div>
-                                                        <div className="p-5 bg-green-500/5 border border-green-500/20 rounded-2xl text-sm font-black text-green-500 leading-relaxed shadow-inner shadow-green-500/5">
-                                                            {rewrite.after}
-                                                        </div>
-                                                        <div className="text-[10px] font-black uppercase text-indigo-500 tracking-widest px-1 flex items-center gap-2">
-                                                            <Sparkles size={12} /> {rewrite.impact}
-                                                        </div>
+                                                    <div className="p-2.5 rounded-xl bg-green-500/10 border border-green-500/20">
+                                                        <span className="text-[10px] font-bold uppercase tracking-wider text-green-500">Improved</span>
+                                                        <p className="text-xs font-semibold text-green-400 mt-0.5">{rewrite.after}</p>
                                                     </div>
+                                                    {rewrite.impact && (
+                                                        <p className="text-[11px] opacity-70 flex items-center gap-1.5">
+                                                            <Sparkles size={12} className="text-indigo-400 shrink-0" /> {rewrite.impact}
+                                                        </p>
+                                                    )}
+                                                </div>
+                                            )) : (
+                                                <p className="text-xs opacity-60 col-span-2">No bullet rewrites needed.</p>
+                                            )}
+                                        </div>
+                                    )}
+
+                                    {activeTab === 'ats' && (
+                                        <div className="grid md:grid-cols-2 gap-5">
+                                            <div className="space-y-3">
+                                                <h4 className="text-xs font-black uppercase tracking-wider opacity-60">Section Coverage</h4>
+                                                {result.sectionDensity?.map((sec, i) => (
+                                                    <ProgressBar
+                                                        key={i}
+                                                        percent={sec.coverage ?? 0}
+                                                        label={`${sec.section} (${sec.status})`}
+                                                        colorClass={sec.status === 'Good' ? 'bg-green-500' : sec.status === 'Warning' ? 'bg-amber-500' : 'bg-rose-500'}
+                                                    />
                                                 ))}
+                                                {result.jobTitleAlignment?.suggestedTitle && (
+                                                    <div className={`p-3 rounded-xl border text-xs ${isDarkMode ? 'bg-slate-900/50 border-slate-700' : 'bg-slate-50 border-slate-200'}`}>
+                                                        <span className="opacity-60">Suggested Target Title: </span>
+                                                        <span className="font-bold text-green-500">{result.jobTitleAlignment.suggestedTitle}</span>
+                                                    </div>
+                                                )}
+                                            </div>
+
+                                            <div className="space-y-3">
+                                                <h4 className="text-xs font-black uppercase tracking-wider opacity-60">Score Breakdown</h4>
+                                                {result.breakdown && (
+                                                    <div className="grid grid-cols-2 gap-2.5">
+                                                        {Object.entries(result.breakdown).map(([key, val]) => (
+                                                            <div key={key} className={`p-3 rounded-xl border ${isDarkMode ? 'bg-slate-900/50 border-slate-700' : 'bg-slate-50 border-slate-200'}`}>
+                                                                <div className="text-[10px] font-bold uppercase opacity-50">{key}</div>
+                                                                <div className="text-base font-black text-green-500">{val?.score ?? 0}<span className="text-xs opacity-50">/{val?.max ?? 10}</span></div>
+                                                            </div>
+                                                        ))}
+                                                    </div>
+                                                )}
+                                                {result.formatting?.issues?.length > 0 && (
+                                                    <div className="text-xs text-amber-500 space-y-1">
+                                                        {result.formatting.issues.map((iss, i) => <p key={i}>• {iss}</p>)}
+                                                    </div>
+                                                )}
                                             </div>
                                         </div>
-                                    </div>
+                                    )}
                                 </div>
-
-                                {/* 4. TECHNICAL ALIGNMENT (SUPPORTING DATA) */}
-                                <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6 sm:gap-10 mt-24">
-                                    <div className={`p-6 sm:p-10 rounded-[28px] sm:rounded-[48px] border transition-all hover:scale-[1.01] ${isDarkMode ? 'bg-slate-800 border-slate-700 shadow-2xl' : 'bg-white border-slate-200 shadow-xl'} flex flex-col`}>
-                                        <h4 className="text-[10px] font-black uppercase opacity-40 mb-8 flex items-center gap-2 tracking-widest">
-                                            <Briefcase size={16} className="text-green-500" /> Matched Intelligence
-                                        </h4>
-                                        <div className="flex flex-wrap gap-2">
-                                            {result.keywords?.matched?.slice(0, 10).map((kw, i) => (
-                                                <span key={i} className="px-3 py-1.5 rounded-xl text-[10px] font-black bg-green-500/10 text-green-500 border border-green-500/10 uppercase tracking-tighter">
-                                                    {kw}
-                                                </span>
-                                            ))}
-                                            {result.keywords?.missing?.slice(0, 5).map((kw, i) => (
-                                                <span key={i} className="px-3 py-1.5 rounded-xl text-[10px] font-black bg-rose-500/10 text-rose-500 border border-rose-500/10 uppercase tracking-tighter">
-                                                    +{kw.term}
-                                                </span>
-                                            ))}
-                                        </div>
-                                    </div>
-
-                                    <div className={`p-6 sm:p-10 rounded-[28px] sm:rounded-[48px] border transition-all hover:scale-[1.01] ${isDarkMode ? 'bg-slate-800 border-slate-700 shadow-2xl' : 'bg-white border-slate-200 shadow-xl'} flex flex-col`}>
-                                        <h4 className="text-[10px] font-black uppercase opacity-40 mb-8 flex items-center gap-2 tracking-widest">
-                                            <Terminal size={16} className="text-slate-500" /> Neural Extraction
-                                        </h4>
-                                        <div className={`p-6 rounded-2xl font-mono text-[10px] h-40 overflow-auto ${isDarkMode ? 'bg-black/40' : 'bg-slate-900'} text-green-500/80 scrollbar-hide border border-white/5 flex-1`}>
-                                            <div className="opacity-30 mb-3">// RAW SCAN BUFFER v2.0</div>
-                                            {result.atsSimulation?.rawExtraction}
-                                        </div>
-                                    </div>
-
-                                    <div className={`p-6 sm:p-10 rounded-[28px] sm:rounded-[48px] border transition-all hover:scale-[1.01] ${isDarkMode ? 'bg-slate-800 border-slate-700 shadow-2xl' : 'bg-white border-slate-200 shadow-xl'} flex flex-col justify-center`}>
-                                        <button onClick={() => setResult(null)} className="group w-full py-8 bg-green-600 hover:bg-green-700 text-white rounded-[32px] font-black text-xs uppercase tracking-[0.2em] flex items-center justify-center gap-4 transition-all active:scale-95 shadow-2xl shadow-green-900/40">
-                                            <RefreshCcw size={22} className="group-hover:rotate-180 transition-transform duration-700" />
-                                            New Diagnostic
-                                        </button>
-                                    </div>
-                                </div>
-
                             </div>
+
                         </div>
                     )}
                 </div>
