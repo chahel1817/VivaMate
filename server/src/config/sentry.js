@@ -1,5 +1,11 @@
 const Sentry = require("@sentry/node");
-const { nodeProfilingIntegration } = require("@sentry/profiling-node");
+
+let nodeProfilingIntegration = null;
+try {
+    ({ nodeProfilingIntegration } = require("@sentry/profiling-node"));
+} catch (err) {
+    console.warn("⚠️ @sentry/profiling-node native binding unavailable; continuing without CPU profiling.");
+}
 
 /**
  * Initialize Sentry for Error Tracking & Performance Monitoring
@@ -12,15 +18,18 @@ const initSentry = (app) => {
         return;
     }
 
+    const integrations = [];
+    if (nodeProfilingIntegration) {
+        integrations.push(nodeProfilingIntegration());
+    }
+
     Sentry.init({
         dsn: dsn,
-        integrations: [
-            nodeProfilingIntegration(),
-        ],
+        integrations,
         // Performance Monitoring
         tracesSampleRate: 1.0, // Capture 100% of the transactions (adjust for high traffic)
         // Set sampling rate for profiling - this is relative to tracesSampleRate
-        profilesSampleRate: 1.0,
+        profilesSampleRate: nodeProfilingIntegration ? 1.0 : 0,
         environment: process.env.NODE_ENV || "development",
     });
 
