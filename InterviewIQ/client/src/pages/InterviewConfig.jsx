@@ -10,6 +10,7 @@ export default function InterviewConfig() {
 
   const [difficulty, setDifficulty] = useState("Medium");
   const [count, setCount] = useState(5);
+  const [adaptiveMode, setAdaptiveMode] = useState(true);
 
   if (!state) {
     navigate("/interview/select");
@@ -121,6 +122,33 @@ export default function InterviewConfig() {
                 more accurate feedback.
               </p>
             </div>
+
+            {/* ADAPTIVE MODE TOGGLE */}
+            <div className={`flex items-start justify-between gap-4 pt-4 border-t ${isDarkMode ? 'border-slate-700' : 'border-slate-200'}`}>
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className={`font-medium ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
+                    Adaptive AI Interviewer
+                  </span>
+                  <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-green-500/15 text-green-500 border border-green-500/30">
+                    Recommended
+                  </span>
+                </div>
+                <p className={`text-sm ${isDarkMode ? 'text-slate-400' : 'text-slate-500'} mt-1`}>
+                  AI evaluates each answer in real time, asks targeted follow-up questions, probes missing concepts, and scales difficulty dynamically.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setAdaptiveMode((prev) => !prev)}
+                aria-pressed={adaptiveMode}
+                className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${adaptiveMode ? 'bg-green-600' : (isDarkMode ? 'bg-slate-600' : 'bg-slate-300')}`}
+              >
+                <span
+                  className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow transition duration-200 ease-in-out ${adaptiveMode ? 'translate-x-5' : 'translate-x-0'}`}
+                />
+              </button>
+            </div>
           </div>
 
           {/* INFO / TIPS */}
@@ -145,6 +173,7 @@ export default function InterviewConfig() {
                     tech: state.isResumeMode ? "Resume-Based Interview" : state.tech,
                     difficulty,
                     totalQuestions: count,
+                    adaptiveMode,
                     isResumeMode: state.isResumeMode,
                     extractedSkills: state.extractedSkills,
                     extractedProjects: state.extractedProjects

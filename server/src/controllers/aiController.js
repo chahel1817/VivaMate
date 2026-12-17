@@ -53,13 +53,13 @@ function extractFirstJson(s = '') {
 	}
 }
 
-async function callOpenRouter(prompt) {
+async function callOpenRouter(prompt, temperature = 0.1) {
 	console.log(`[AI] Calling OpenRouter (prompt length: ${prompt.length})...`);
 	if (!OPENROUTER_API_KEY) throw new Error('OPENROUTER_API_KEY not configured');
 	const body = {
 		model: MODEL,
 		messages: [{ role: 'user', content: prompt }],
-		temperature: 0.1,
+		temperature,
 		max_tokens: 3000
 	};
 	try {
@@ -223,6 +223,259 @@ exports.evaluateAnswer = async (question, answer) => {
 		clarityScore: applyGenerousScoreCurve(parsed.clarityScore),
 		confidenceScore: applyGenerousScoreCurve(parsed.confidenceScore),
 		feedback: parsed.feedback || 'Good effort!'
+	};
+};
+
+const GENERIC_STOPWORDS = new Set([
+	'about', 'after', 'again', 'also', 'another', 'answer', 'because', 'between',
+	'could', 'describe', 'different', 'elaborate', 'elements', 'example', 'explain',
+	'feature', 'features', 'following', 'given', 'having', 'how', 'important',
+	'importance', 'including', 'interview', 'like', 'more', 'most', 'necessary',
+	'other', 'please', 'practical', 'question', 'scenario', 'should', 'some',
+	'specific', 'specifically', 'structure', 'such', 'techniques', 'than', 'that',
+	'their', 'them', 'then', 'there', 'these', 'they', 'this', 'those', 'through',
+	'understand', 'using', 'walk', 'what', 'when', 'where', 'which', 'while',
+	'with', 'would', 'your'
+]);
+
+function getSignificantTokens(text = '') {
+	return normalizeText(text)
+		.split(' ')
+		.filter((w) => w.length >= 3 && !GENERIC_STOPWORDS.has(w));
+}
+
+function extractOverusedKeywords(askedQuestions = []) {
+	const counts = new Map();
+	for (const q of askedQuestions || []) {
+		const uniqueTokens = new Set(getSignificantTokens(q));
+		for (const tok of uniqueTokens) {
+			counts.set(tok, (counts.get(tok) || 0) + 1);
+		}
+	}
+	const overused = [];
+	for (const [tok, count] of counts.entries()) {
+		if (count >= 2) overused.push(tok);
+	}
+	return overused;
+}
+
+function isQuestionTooSimilar(candidate = '', askedQuestions = [], avoidKeywords = []) {
+	const normCand = normalizeText(candidate);
+	if (!normCand) return true;
+	const candWords = new Set(getSignificantTokens(candidate));
+
+	// Reject if candidate still uses any banned/overused keyword from previous questions
+	if (Array.isArray(avoidKeywords) && avoidKeywords.length > 0) {
+		for (const banned of avoidKeywords) {
+			if (candWords.has(banned)) return true;
+		}
+	}
+
+	for (const prev of askedQuestions || []) {
+		const normPrev = normalizeText(prev);
+		if (!normPrev) continue;
+		if (normCand === normPrev) return true;
+
+		const prevWords = new Set(getSignificantTokens(prev));
+		if (candWords.size === 0 || prevWords.size === 0) continue;
+
+		let intersection = 0;
+		for (const w of candWords) {
+			if (prevWords.has(w)) intersection++;
+		}
+		const union = new Set([...candWords, ...prevWords]).size;
+		const minSize = Math.min(candWords.size, prevWords.size);
+		const jaccard = union > 0 ? intersection / union : 0;
+		const overlapCoeff = minSize > 0 ? intersection / minSize : 0;
+
+		if (jaccard >= 0.35 || overlapCoeff >= 0.50) {
+			return true;
+		}
+	}
+	return false;
+}
+
+exports.generateTopicPlan = async (domain, tech, count = 5) => {
+	try {
+		const prompt = aiPrompt.generateTopicPlanPrompt(domain, tech, count);
+		let content = null;
+		try {
+			content = await callOpenRouter(prompt, 0.6);
+		} catch (err) {
+			if (OPENAI_API_KEY) content = await callOpenAI(prompt);
+			else throw err;
+		}
+		const parsed = extractFirstJson(content);
+		if (Array.isArray(parsed?.topics) && parsed.topics.length > 0) {
+			return parsed.topics.map((t) => String(t).trim()).filter(Boolean);
+		}
+	} catch (err) {
+		console.warn('[AI] Topic plan generation failed, using fallback:', err.message);
+	}
+	return [tech || domain || 'Core Concepts'];
+};
+
+exports.generateAdaptiveStep = async (context) => {
+	const avoidKeywords = extractOverusedKeywords(context.askedQuestions || []);
+	const enrichedContext = { ...context, avoidKeywords };
+
+	const callLLM = async (ctx) => {
+		const prompt = aiPrompt.adaptiveNextStepPrompt(ctx);
+		try {
+			return await callOpenRouter(prompt, 0.55);
+		} catch (err) {
+			if (OPENAI_API_KEY) return await callOpenAI(prompt);
+			throw err;
+		}
+	};
+
+	// When mustSwitchTopic is true, evaluate the previous answer first, then generate
+	// the new question purely from targetNextTopic so the old topic cannot bleed through.
+	if (context.mustSwitchTopic && !context.isLastQuestion && context.targetNextTopic) {
+		const evalResult = await exports.evaluateAnswer(context.lastQuestion, context.lastAnswer);
+		const avg = (evalResult.technicalScore + evalResult.clarityScore + evalResult.confidenceScore) / 3;
+		const allowedDifficulties = ['Easy', 'Medium', 'Hard'];
+		const curIdx = allowedDifficulties.indexOf(context.currentDifficulty);
+		let nextDifficulty = curIdx >= 0 ? allowedDifficulties[curIdx] : 'Medium';
+		if (avg >= 8 && curIdx < 2) nextDifficulty = allowedDifficulties[curIdx + 1];
+		else if (avg < 5 && curIdx > 0) nextDifficulty = allowedDifficulties[curIdx - 1];
+
+		const unique = await exports.generateUniqueQuestions({
+			type: `${context.domain || 'Software Engineering'} ${context.tech || 'General'} specifically about ${context.targetNextTopic} (${nextDifficulty})`,
+			count: 1,
+			sessionId: context.sessionId || null,
+			userId: context.userId || null,
+		});
+
+		const nextQuestion = unique[0]?.question ||
+			`Let's explore ${context.targetNextTopic}: how would you apply it in a real-world ${context.tech || context.domain} project?`;
+
+		return {
+			evaluation: {
+				...evalResult,
+				isVagueOrIncomplete: avg < 5.5,
+				demonstratedConcepts: [],
+				missingConcepts: [],
+			},
+			decision: {
+				nextQuestionStrategy: 'new_topic',
+				nextDifficulty,
+				currentTopic: context.targetNextTopic,
+				interviewerAck: `Got it, thanks! Let's shift gears and move on to ${context.targetNextTopic}.`,
+				nextQuestion,
+			},
+		};
+	}
+
+	const content = await callLLM(enrichedContext);
+	let parsed = extractFirstJson(content);
+	const allowedDifficulties = ['Easy', 'Medium', 'Hard'];
+	const allowedStrategies = ['follow_up', 'deep_dive', 'scenario', 'revisit_weak', 'new_topic', 'wrap_up'];
+
+	if (!parsed || !parsed.evaluation || !parsed.decision) {
+		const fallbackDiff = allowedDifficulties.includes(context.currentDifficulty) ? context.currentDifficulty : 'Medium';
+		let fallbackNext = '';
+		if (!context.isLastQuestion) {
+			const unique = await exports.generateUniqueQuestions({
+				type: `${context.domain || 'Software Engineering'} ${context.tech || 'General'} ${fallbackDiff}`,
+				count: 1,
+				sessionId: context.sessionId || null,
+				userId: context.userId || null,
+			});
+			fallbackNext = unique[0]?.question || `How would you troubleshoot a production issue involving ${context.tech || context.domain}?`;
+		}
+		return {
+			evaluation: {
+				technicalScore: 6,
+				clarityScore: 7,
+				confidenceScore: 7,
+				feedback: 'Thank you for your response. Let us continue exploring this area.',
+				isVagueOrIncomplete: false,
+				demonstratedConcepts: [],
+				missingConcepts: [],
+			},
+			decision: {
+				nextQuestionStrategy: context.isLastQuestion ? 'wrap_up' : 'new_topic',
+				nextDifficulty: fallbackDiff,
+				currentTopic: context.currentTopic || context.tech || 'Core Concepts',
+				interviewerAck: context.isLastQuestion ? 'Thank you for completing the interview.' : 'Got it, let us move to our next area.',
+				nextQuestion: fallbackNext,
+			},
+		};
+	}
+
+	const rawEval = parsed.evaluation;
+	let rawDec = parsed.decision;
+	let nextDifficulty = allowedDifficulties.includes(rawDec.nextDifficulty)
+		? rawDec.nextDifficulty
+		: (allowedDifficulties.includes(context.currentDifficulty) ? context.currentDifficulty : 'Medium');
+	let nextStrategy = allowedStrategies.includes(rawDec.nextQuestionStrategy)
+		? rawDec.nextQuestionStrategy
+		: (context.isLastQuestion ? 'wrap_up' : 'follow_up');
+	let nextQuestionText = context.isLastQuestion ? '' : String(rawDec.nextQuestion || '').trim();
+
+	// Guard against duplicate/repetitive follow-up questions OR staying on the same topic when a switch is required
+	const stayedOnSameTopic =
+		context.mustSwitchTopic &&
+		normalizeText(rawDec.currentTopic || '') === normalizeText(context.currentTopic || '');
+	const needsTopicSwitch =
+		!context.isLastQuestion &&
+		(isQuestionTooSimilar(nextQuestionText, context.askedQuestions, avoidKeywords) ||
+			(context.mustSwitchTopic && (nextStrategy !== 'new_topic' || stayedOnSameTopic)));
+
+	if (needsTopicSwitch) {
+		console.log('[AI] Enforcing topic rotation / deduplication -> target:', context.targetNextTopic || 'new subtopic');
+		try {
+			const retryContent = await callLLM({
+				...enrichedContext,
+				forceNewTopic: true,
+				mustSwitchTopic: true,
+			});
+			const retryParsed = extractFirstJson(retryContent);
+			if (
+				retryParsed?.decision?.nextQuestion &&
+				!isQuestionTooSimilar(retryParsed.decision.nextQuestion, context.askedQuestions, avoidKeywords)
+			) {
+				rawDec = retryParsed.decision;
+				nextQuestionText = String(rawDec.nextQuestion).trim();
+				nextStrategy = 'new_topic';
+				if (allowedDifficulties.includes(rawDec.nextDifficulty)) nextDifficulty = rawDec.nextDifficulty;
+			} else {
+				const topicFocus = context.targetNextTopic || 'Advanced Concepts';
+				const unique = await exports.generateUniqueQuestions({
+					type: `${context.domain || 'Software Engineering'} ${context.tech || 'General'} specifically about ${topicFocus} (${nextDifficulty})`,
+					count: 1,
+					sessionId: context.sessionId || null,
+					userId: context.userId || null,
+				});
+				if (unique[0]?.question) {
+					nextQuestionText = unique[0].question;
+					nextStrategy = 'new_topic';
+					rawDec.currentTopic = topicFocus;
+				}
+			}
+		} catch (retryErr) {
+			console.warn('[AI] Topic rotation retry failed:', retryErr.message);
+		}
+	}
+
+	return {
+		evaluation: {
+			technicalScore: applyGenerousScoreCurve(rawEval.technicalScore),
+			clarityScore: applyGenerousScoreCurve(rawEval.clarityScore),
+			confidenceScore: applyGenerousScoreCurve(rawEval.confidenceScore),
+			feedback: rawEval.feedback || 'Good effort!',
+			isVagueOrIncomplete: Boolean(rawEval.isVagueOrIncomplete),
+			demonstratedConcepts: Array.isArray(rawEval.demonstratedConcepts) ? rawEval.demonstratedConcepts.filter(Boolean) : [],
+			missingConcepts: Array.isArray(rawEval.missingConcepts) ? rawEval.missingConcepts.filter(Boolean) : [],
+		},
+		decision: {
+			nextQuestionStrategy: context.isLastQuestion ? 'wrap_up' : nextStrategy,
+			nextDifficulty,
+			currentTopic: rawDec.currentTopic || context.currentTopic || context.tech || 'General',
+			interviewerAck: rawDec.interviewerAck || 'Thanks for explaining that.',
+			nextQuestion: nextQuestionText,
+		},
 	};
 };
 

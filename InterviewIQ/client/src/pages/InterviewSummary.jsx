@@ -429,7 +429,7 @@ export default function InterviewSummary() {
                 Consistency is the secret sauce of successful interviewees. Try another session in a different domain to broaden your skills and climb the leaderboard!
               </p>
               <div className="flex flex-wrap justify-center gap-4">
-                <Link to="/interview/setup" className="bg-white text-green-700 px-8 py-4 rounded-2xl font-black text-lg shadow-xl hover:bg-green-50 transition-all flex items-center gap-2">
+                <Link to="/interview/select" className="bg-white text-green-700 px-8 py-4 rounded-2xl font-black text-lg shadow-xl hover:bg-green-50 transition-all flex items-center gap-2">
                   Next Challenge <ArrowRight size={20} />
                 </Link>
                 <Link to="/leaderboard" className="bg-black/20 hover:bg-black/30 border border-white/20 text-white px-8 py-4 rounded-2xl font-black text-lg backdrop-blur-sm transition-all flex items-center gap-2">

@@ -17,7 +17,8 @@ export default function Interview() {
 
   if (!state) return null;
 
-  const { domain, tech, difficulty, totalQuestions } = state;
+  const { domain, tech, difficulty, totalQuestions, adaptiveMode = true } = state;
+  const maxQuestions = Number(totalQuestions) || 5;
 
   /* ================= REFS ================= */
   const videoRef = useRef(null);
@@ -29,6 +30,12 @@ export default function Interview() {
   const [sessionId, setSessionId] = useState(null);
   const [questions, setQuestions] = useState([]);
   const [currentIndex, setCurrentIndex] = useState(0);
+  const isLastQuestion = currentIndex >= maxQuestions - 1;
+  const [isAdaptive, setIsAdaptive] = useState(adaptiveMode !== false);
+  const [adaptiveState, setAdaptiveState] = useState(null);
+  const [interviewerAck, setInterviewerAck] = useState("");
+  const [speechDeadlineSeconds, setSpeechDeadlineSeconds] = useState(15);
+  const [hasStartedAnswering, setHasStartedAnswering] = useState(false);
 
   const [transcript, setTranscript] = useState("");
   const [interimTranscript, setInterimTranscript] = useState("");
@@ -57,6 +64,7 @@ export default function Interview() {
           tech,
           difficulty,
           totalQuestions,
+          adaptiveMode,
           isResumeMode: state.isResumeMode,
           extractedSkills: state.extractedSkills,
           extractedProjects: state.extractedProjects
@@ -64,6 +72,12 @@ export default function Interview() {
 
         setSessionId(res.data.sessionId);
         setQuestions(res.data.questions);
+        if (typeof res.data.adaptiveMode === "boolean") {
+          setIsAdaptive(res.data.adaptiveMode);
+        }
+        if (res.data.adaptiveState) {
+          setAdaptiveState(res.data.adaptiveState);
+        }
       } catch {
         setError("Failed to start interview.");
       } finally {
@@ -110,10 +124,12 @@ export default function Interview() {
   }, [interviewStarted, submitting]);
 
   /* ================= FORCE END INTERVIEW ================= */
-  const forceEndInterview = async () => {
+  const forceEndInterview = useCallback(async (reason = "") => {
+    if (submittingRef.current) return;
     try {
       submittingRef.current = true;
       setSubmitting(true);
+      setSubmitMessage(reason || "Submitting interview...");
       stopSpeech();
 
       // Submit current answer if any
@@ -127,27 +143,76 @@ export default function Interview() {
         difficulty,
       });
 
-      // Submit empty answers for remaining questions
-      for (let i = currentIndex + 1; i < totalQuestions; i++) {
-        await api.post("/responses", {
-          sessionId,
-          question: questions[i],
-          transcript: "Interview terminated - No answer provided.",
-          domain,
-          tech,
-          difficulty,
-        });
+      // Submit empty answers for remaining pre-generated questions (legacy mode only)
+      if (!isAdaptive) {
+        for (let i = currentIndex + 1; i < questions.length; i++) {
+          await api.post("/responses", {
+            sessionId,
+            question: questions[i],
+            transcript: "Interview terminated - No answer provided.",
+            domain,
+            tech,
+            difficulty,
+          });
+        }
       }
 
       // Generate summary
       const clientDate = new Date().toISOString();
       await api.post("/interview/summary", { sessionId, clientDate });
-      navigate("/interview-processing");
+      navigate("/interview-processing", { replace: true });
     } catch (err) {
       console.error("Force end error:", err);
-      navigate("/dashboard");
+      navigate("/dashboard", { replace: true });
     }
-  };
+  }, [sessionId, questions, currentIndex, transcript, domain, tech, difficulty, isAdaptive, navigate]);
+
+  /* ================= FORWARD-ONLY LOCK (NO BACK NAVIGATION) ================= */
+  useEffect(() => {
+    if (!interviewStarted || submitting) return;
+
+    window.history.pushState({ interviewLocked: true }, "", window.location.href);
+    const handlePopState = () => {
+      window.history.pushState({ interviewLocked: true }, "", window.location.href);
+      setError("You cannot go back to previous questions during an interview.");
+      setTimeout(() => setError(""), 3000);
+    };
+
+    window.addEventListener("popstate", handlePopState);
+    return () => window.removeEventListener("popstate", handlePopState);
+  }, [interviewStarted, submitting]);
+
+  /* ================= 15-SECOND START-SPEAKING TIMER ================= */
+  useEffect(() => {
+    setSpeechDeadlineSeconds(15);
+    setHasStartedAnswering(false);
+  }, [currentIndex]);
+
+  useEffect(() => {
+    if (transcript.trim().length > 0 || interimTranscript.trim().length > 0) {
+      setHasStartedAnswering(true);
+    }
+  }, [transcript, interimTranscript]);
+
+  useEffect(() => {
+    if (!interviewStarted || loading || submitting || hasStartedAnswering || !questions[currentIndex]) {
+      return;
+    }
+
+    const timer = setInterval(() => {
+      setSpeechDeadlineSeconds((prev) => {
+        if (prev <= 1) {
+          clearInterval(timer);
+          setError("No speech detected within 15 seconds. Submitting interview...");
+          forceEndInterview("Auto-submitting interview...");
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+
+    return () => clearInterval(timer);
+  }, [interviewStarted, loading, submitting, hasStartedAnswering, currentIndex, questions, forceEndInterview]);
 
   /* ================= CAMERA ================= */
   useEffect(() => {
@@ -290,10 +355,39 @@ export default function Interview() {
     setSubmitting(true);
     submittingRef.current = true; // Update ref immediately
     stopSpeech(); // Properly kill recognition
-    setSubmitMessage("Evaluating...");
+    setSubmitMessage(isAdaptive ? "Analyzing & adapting next question..." : "Evaluating...");
 
     try {
       const answer = transcript.trim() || "No answer provided.";
+
+      if (isAdaptive) {
+        const res = await api.post("/interview/next-question", {
+          sessionId,
+          answer,
+        });
+
+        setTranscript("");
+        setInterimTranscript("");
+
+        if (!res.data.completed && res.data.nextQuestion) {
+          setQuestions((prev) => [...prev, res.data.nextQuestion]);
+          setCurrentIndex((i) => i + 1);
+          setAdaptiveState(res.data.adaptiveState || null);
+          setInterviewerAck(res.data.interviewerAck || "");
+          setSubmitMessage("");
+          setTimeout(() => {
+            submittingRef.current = false;
+            startSpeech();
+            setSubmitting(false);
+          }, 800);
+        } else {
+          setSubmitMessage("Generating Results...");
+          const clientDate = new Date().toISOString();
+          await api.post("/interview/summary", { sessionId, clientDate });
+          navigate("/interview-processing", { replace: true });
+        }
+        return;
+      }
 
       await api.post("/responses", {
         sessionId,
@@ -307,7 +401,7 @@ export default function Interview() {
       setTranscript("");
       setInterimTranscript("");
 
-      if (currentIndex < totalQuestions - 1) {
+      if (currentIndex < maxQuestions - 1) {
         setCurrentIndex(i => i + 1);
         setSubmitMessage("");
         // Give browser a break before restarting recognition
@@ -443,21 +537,75 @@ export default function Interview() {
             <div className={`${isDarkMode ? 'bg-slate-800 border-slate-700' : 'bg-white border-slate-200'} border rounded-3xl p-6 lg:p-8 flex flex-col shadow-xl h-full overflow-hidden`}>
               <div className="flex justify-between items-center mb-6 shrink-0">
                 <span className={`text-[10px] font-bold px-2 py-1 rounded-full uppercase tracking-widest ${isDarkMode ? 'bg-slate-700 text-slate-400' : 'bg-slate-100 text-slate-500'}`}>
-                  Question {currentIndex + 1} of {totalQuestions}
+                  Question {currentIndex + 1} of {maxQuestions}
                 </span>
                 <div className="w-24 h-1.5 bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden">
                   <div
                     className="h-full bg-green-500 transition-all duration-700 ease-out"
-                    style={{ width: `${((currentIndex + 1) / totalQuestions) * 100}%` }}
+                    style={{ width: `${((currentIndex + 1) / maxQuestions) * 100}%` }}
                   ></div>
                 </div>
               </div>
 
               <div className="flex-1 overflow-y-auto custom-scrollbar pr-2 mb-6">
+                {isAdaptive && adaptiveState && (
+                  <div className="flex flex-wrap items-center gap-2 mb-4">
+                    {adaptiveState.currentTopic && (
+                      <span className={`text-[10px] font-bold px-2.5 py-1 rounded-full ${isDarkMode ? 'bg-slate-700 text-slate-200' : 'bg-slate-100 text-slate-700'}`}>
+                        Topic: {adaptiveState.currentTopic}
+                      </span>
+                    )}
+                    {adaptiveState.currentDifficulty && (
+                      <span className={`text-[10px] font-bold px-2.5 py-1 rounded-full ${
+                        adaptiveState.currentDifficulty === 'Hard'
+                          ? 'bg-rose-500/15 text-rose-500'
+                          : adaptiveState.currentDifficulty === 'Easy'
+                            ? 'bg-emerald-500/15 text-emerald-500'
+                            : 'bg-amber-500/15 text-amber-500'
+                      }`}>
+                        {adaptiveState.currentDifficulty}
+                      </span>
+                    )}
+                    {currentIndex > 0 && adaptiveState.nextQuestionStrategy && (
+                      <span className="text-[10px] font-bold px-2.5 py-1 rounded-full bg-green-500/15 text-green-500 uppercase tracking-wider">
+                        {adaptiveState.nextQuestionStrategy.replace('_', ' ')}
+                      </span>
+                    )}
+                  </div>
+                )}
+
+                {interviewerAck && (
+                  <div className={`mb-4 p-3 rounded-2xl text-sm italic border ${isDarkMode ? 'bg-green-500/10 border-green-500/20 text-green-300' : 'bg-green-50 border-green-200 text-green-800'}`}>
+                    “{interviewerAck}”
+                  </div>
+                )}
+
+                {interviewStarted && !hasStartedAnswering && !submitting && (
+                  <div className={`mb-4 px-3 py-2 rounded-xl text-xs font-bold flex items-center justify-between border ${
+                    speechDeadlineSeconds <= 5
+                      ? 'bg-rose-500/15 border-rose-500/30 text-rose-500 animate-pulse'
+                      : isDarkMode
+                        ? 'bg-amber-500/10 border-amber-500/30 text-amber-300'
+                        : 'bg-amber-50 border-amber-200 text-amber-700'
+                  }`}>
+                    <span>Start speaking to keep session active</span>
+                    <span>{speechDeadlineSeconds}s</span>
+                  </div>
+                )}
+
                 <h3 className={`text-[10px] uppercase tracking-widest font-bold mb-2 ${isDarkMode ? 'text-slate-500' : 'text-slate-400'}`}>Current Question</h3>
-                <h2 className={`text-xl lg:text-2xl font-bold leading-tight mb-6 ${isDarkMode ? 'text-white' : 'text-slate-800'}`}>
+                <h2 className={`text-xl lg:text-2xl font-bold leading-tight mb-4 ${isDarkMode ? 'text-white' : 'text-slate-800'}`}>
                   {questions[currentIndex] || "Loading..."}
                 </h2>
+
+                <textarea
+                  value={transcript}
+                  onChange={(e) => setTranscript(e.target.value)}
+                  disabled={submitting}
+                  rows={3}
+                  placeholder="Speak into your microphone or type/edit your answer here..."
+                  className={`w-full mb-4 rounded-2xl p-3 text-sm border resize-none focus:outline-none focus:ring-2 focus:ring-green-500 ${isDarkMode ? 'bg-slate-900/70 border-slate-700 text-slate-200 placeholder-slate-500' : 'bg-slate-50 border-slate-200 text-slate-800 placeholder-slate-400'}`}
+                />
 
                 <div className={`p-4 rounded-2xl border-2 border-dashed ${recording ? 'border-green-500/30 bg-green-500/5' : 'border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-900/50'} flex flex-col items-center justify-center text-center space-y-2 transition-colors`}>
                   <div className={`p-3 rounded-full ${recording ? 'bg-green-500 text-white' : 'bg-slate-200 dark:bg-slate-800 text-slate-400'}`}>
@@ -491,7 +639,7 @@ export default function Interview() {
                       {submitMessage}
                     </span>
                   ) : (
-                    currentIndex === totalQuestions - 1 ? "Complete Interview" : "Submit & Next"
+                    isLastQuestion ? "Submit Your Interview" : "Submit & Next"
                   )}
                 </button>
               </div>

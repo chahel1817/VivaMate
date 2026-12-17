@@ -5,12 +5,22 @@ const aiController = require("./aiController");
 
 exports.startSession = async (req, res) => {
   try {
-    let { domain, tech, difficulty, totalQuestions, isResumeMode, extractedSkills, extractedProjects } = req.body;
+    let {
+      domain,
+      tech,
+      difficulty = "Medium",
+      totalQuestions = 5,
+      isResumeMode,
+      extractedSkills,
+      extractedProjects,
+      adaptiveMode = true,
+    } = req.body;
 
     difficulty =
       difficulty.charAt(0).toUpperCase() + difficulty.slice(1).toLowerCase();
 
     const sessionId = `session_${Date.now()}_${req.user}`;
+    const isAdaptive = adaptiveMode !== false;
 
     // Create custom prompt type for resume
     let generationType = `${domain} ${tech} ${difficulty}`;
@@ -22,33 +32,228 @@ exports.startSession = async (req, res) => {
       Difficulty: ${difficulty}`;
     }
 
-    // Generate questions immediately
-    console.log(`Generating ${totalQuestions} questions for session: ${sessionId} (ResumeMode: ${!!isResumeMode})`);
+    const initialCount = isAdaptive ? 1 : totalQuestions;
+    console.log(`Generating ${initialCount} question(s) for session: ${sessionId} (Adaptive: ${isAdaptive}, ResumeMode: ${!!isResumeMode})`);
+
+    let topicPlan = [];
+    if (isAdaptive && !isResumeMode) {
+      topicPlan = await aiController.generateTopicPlan(domain, tech, Math.max(Number(totalQuestions) || 5, 5));
+    }
+    const initialTopic = topicPlan[0] || tech || domain || "General";
+
+    const firstGenType = (isAdaptive && !isResumeMode && topicPlan[0])
+      ? `${domain} ${tech} - ${topicPlan[0]} (${difficulty})`
+      : generationType;
+
     const questionsData = await aiController.generateUniqueQuestions({
-      type: generationType,
-      count: totalQuestions,
+      type: firstGenType,
+      count: initialCount,
       userId: req.user,
       topic: { domain, tech },
     });
 
     const questionTexts = questionsData.map(q => q.question);
+    const firstQuestion = questionTexts[0] || `Tell me about your experience with ${initialTopic}.`;
+    if (questionTexts.length === 0) questionTexts.push(firstQuestion);
 
-    const session = await InterviewSession.create({
+    const adaptiveState = isAdaptive
+      ? {
+          currentTopic: initialTopic,
+          currentDifficulty: ["Easy", "Medium", "Hard"].includes(difficulty) ? difficulty : "Medium",
+          questionsOnCurrentTopic: 1,
+          coveredTopics: [initialTopic],
+          topicPlan,
+          conversationHistory: [
+            {
+              role: "interviewer",
+              content: firstQuestion,
+              strategy: "opening",
+              difficulty,
+            },
+          ],
+          assessedConcepts: [],
+          weakConcepts: [],
+          nextQuestionStrategy: "follow_up",
+        }
+      : undefined;
+
+    await InterviewSession.create({
       user: req.user,
       sessionId,
       topic: { domain, tech },
       difficulty,
       totalQuestions,
       isResumeMode: !!isResumeMode,
-      questions: questionTexts, // Save generated questions here
+      adaptiveMode: isAdaptive,
+      adaptiveState,
+      questions: questionTexts,
       interviewType: isResumeMode ? `Resume-Based (${difficulty})` : `${domain} - ${tech} (${difficulty})`,
       startedAt: new Date(),
     });
 
-    res.json({ sessionId, questions: questionTexts });
+    res.json({ sessionId, questions: questionTexts, adaptiveMode: isAdaptive, adaptiveState });
   } catch (err) {
     console.error(err);
     res.status(500).json({ message: "Session start failed" });
+  }
+};
+
+exports.nextQuestion = async (req, res) => {
+  try {
+    const { sessionId, answer } = req.body;
+    if (!sessionId) {
+      return res.status(400).json({ message: "Missing sessionId" });
+    }
+
+    const session = await InterviewSession.findOne({ sessionId });
+    if (!session) {
+      return res.status(404).json({ message: "Interview session not found" });
+    }
+    if (String(session.user) !== String(req.user)) {
+      return res.status(403).json({ message: "Unauthorized access to session" });
+    }
+    if (session.endedAt) {
+      return res.status(400).json({ message: "Interview session already completed" });
+    }
+
+    const answerText = String(answer || "").trim() || "No answer provided.";
+    const lastQuestion = session.questions[session.questions.length - 1] || "";
+    const questionIndex = session.questions.length;
+    const totalQuestions = Number(session.totalQuestions) || 5;
+    const isLastQuestion = questionIndex >= totalQuestions;
+
+    const currentState = session.adaptiveState || {
+      currentTopic: session.topic?.tech || session.topic?.domain || "General",
+      currentDifficulty: session.difficulty || "Medium",
+      questionsOnCurrentTopic: 1,
+      coveredTopics: [session.topic?.tech || session.topic?.domain || "General"],
+      conversationHistory: [],
+      assessedConcepts: [],
+      weakConcepts: [],
+      nextQuestionStrategy: "follow_up",
+    };
+
+    const questionsOnCurrentTopic = Number(currentState.questionsOnCurrentTopic) || 1;
+    const coveredTopics = Array.isArray(currentState.coveredTopics) && currentState.coveredTopics.length > 0
+      ? currentState.coveredTopics
+      : [currentState.currentTopic || session.topic?.tech || "General"];
+    const topicPlan = Array.isArray(currentState.topicPlan) ? currentState.topicPlan : [];
+    const coveredNorm = new Set(coveredTopics.map((t) => String(t).trim().toLowerCase()));
+    const targetNextTopic = topicPlan.find((t) => !coveredNorm.has(String(t).trim().toLowerCase())) || "";
+    const mustSwitchTopic = questionsOnCurrentTopic >= 2;
+
+    const stepResult = await aiController.generateAdaptiveStep({
+      sessionId: session.sessionId,
+      userId: req.user,
+      domain: session.topic?.domain || "Software Engineering",
+      tech: session.topic?.tech || "General",
+      currentTopic: currentState.currentTopic,
+      currentDifficulty: currentState.currentDifficulty || session.difficulty || "Medium",
+      questionsOnCurrentTopic,
+      coveredTopics,
+      targetNextTopic,
+      mustSwitchTopic,
+      questionIndex,
+      totalQuestions,
+      conversationHistory: currentState.conversationHistory || [],
+      assessedConcepts: currentState.assessedConcepts || [],
+      weakConcepts: currentState.weakConcepts || [],
+      askedQuestions: session.questions || [],
+      lastQuestion,
+      lastAnswer: answerText,
+      isLastQuestion,
+    });
+
+    const { evaluation, decision } = stepResult;
+
+    // Save evaluated Response immediately so createSummary can reuse scores
+    await Response.create({
+      user: req.user,
+      sessionId: session.sessionId,
+      question: lastQuestion,
+      transcript: answerText,
+      domain: session.topic?.domain,
+      tech: session.topic?.tech,
+      difficulty: currentState.currentDifficulty || session.difficulty,
+      interviewType: session.isResumeMode ? "Resume-Based" : "Adaptive",
+      feedback: evaluation.feedback,
+      scores: {
+        technical: evaluation.technicalScore,
+        clarity: evaluation.clarityScore,
+        confidence: evaluation.confidenceScore,
+      },
+    });
+
+    // Update concept tracking
+    const demonstratedSet = new Set([
+      ...(currentState.assessedConcepts || []),
+      ...(evaluation.demonstratedConcepts || []),
+    ]);
+    const weakSet = new Set(currentState.weakConcepts || []);
+    for (const c of evaluation.demonstratedConcepts || []) {
+      weakSet.delete(c);
+    }
+    for (const c of evaluation.missingConcepts || []) {
+      if (!demonstratedSet.has(c)) weakSet.add(c);
+    }
+
+    const updatedHistory = [
+      ...(currentState.conversationHistory || []),
+      {
+        role: "candidate",
+        content: answerText,
+        difficulty: currentState.currentDifficulty || session.difficulty,
+      },
+    ];
+
+    let nextQuestionText = "";
+    if (!isLastQuestion) {
+      nextQuestionText =
+        decision.nextQuestion ||
+        `Can you share a practical scenario where ${decision.currentTopic || session.topic?.tech} matters most?`;
+
+      session.questions.push(nextQuestionText);
+      updatedHistory.push({
+        role: "interviewer",
+        content: nextQuestionText,
+        strategy: decision.nextQuestionStrategy,
+        difficulty: decision.nextDifficulty,
+      });
+    }
+
+    const prevTopicNorm = String(currentState.currentTopic || "").trim().toLowerCase();
+    const nextTopic = decision.currentTopic || currentState.currentTopic || session.topic?.tech || "General";
+    const nextTopicNorm = String(nextTopic).trim().toLowerCase();
+    const switchedTopic = mustSwitchTopic || (decision.nextQuestionStrategy === "new_topic" && nextTopicNorm && nextTopicNorm !== prevTopicNorm);
+
+    const updatedCoveredTopics = Array.from(new Set([...coveredTopics, nextTopic].filter(Boolean)));
+    const updatedTopicCount = switchedTopic ? 1 : questionsOnCurrentTopic + 1;
+
+    session.adaptiveState = {
+      currentTopic: nextTopic,
+      currentDifficulty: decision.nextDifficulty,
+      questionsOnCurrentTopic: updatedTopicCount,
+      coveredTopics: updatedCoveredTopics,
+      topicPlan,
+      conversationHistory: updatedHistory,
+      assessedConcepts: Array.from(demonstratedSet),
+      weakConcepts: Array.from(weakSet),
+      nextQuestionStrategy: decision.nextQuestionStrategy,
+    };
+
+    await session.save();
+
+    return res.json({
+      completed: isLastQuestion,
+      nextQuestion: nextQuestionText,
+      interviewerAck: decision.interviewerAck,
+      evaluation,
+      adaptiveState: session.adaptiveState,
+      questionIndex: session.questions.length,
+    });
+  } catch (err) {
+    console.error("Adaptive nextQuestion error:", err);
+    return res.status(500).json({ message: "Failed to generate adaptive follow-up" });
   }
 };
 

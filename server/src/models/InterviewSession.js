@@ -22,6 +22,29 @@ const interviewSessionSchema = new mongoose.Schema(
     difficulty: String,
     totalQuestions: Number,
     isResumeMode: { type: Boolean, default: false },
+    adaptiveMode: { type: Boolean, default: true },
+
+    adaptiveState: {
+      currentTopic: { type: String, default: "" },
+      currentDifficulty: { type: String, default: "Medium" },
+      questionsOnCurrentTopic: { type: Number, default: 1 },
+      coveredTopics: { type: [String], default: [] },
+      topicPlan: { type: [String], default: [] },
+      conversationHistory: [{
+        role: { type: String, enum: ["interviewer", "candidate"], required: true },
+        content: { type: String, required: true },
+        strategy: String,
+        difficulty: String,
+        timestamp: { type: Date, default: Date.now },
+      }],
+      assessedConcepts: { type: [String], default: [] },
+      weakConcepts: { type: [String], default: [] },
+      nextQuestionStrategy: {
+        type: String,
+        enum: ["follow_up", "deep_dive", "new_topic", "revisit_weak", "scenario", "wrap_up"],
+        default: "follow_up",
+      },
+    },
 
     questions: {
       type: [String], // 👈 IMPORTANT
