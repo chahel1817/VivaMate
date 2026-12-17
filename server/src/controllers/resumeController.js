@@ -81,14 +81,14 @@ exports.analyzeResume = async (req, res) => {
             return res.status(400).json({ success: false, message: "Could not extract text from the file" });
         }
 
-        // 2. Add to Queue for background processing
+        // 2. Add to Queue for background processing (trim overly long resumes for fast scoring)
         const job = await resumeQueue.add(`analyze-resume-${req.user}`, {
-            resumeText,
+            resumeText: resumeText.slice(0, 6000),
             userId: req.user,
             originalName: req.file.originalname,
         }, {
-            attempts: 3,
-            backoff: { type: 'exponential', delay: 5000 }
+            attempts: 2,
+            backoff: { type: 'exponential', delay: 2000 }
         });
 
         console.log(`[Queue] Added resume job: ${job.id} for user ${req.user}`);
@@ -102,6 +102,47 @@ exports.analyzeResume = async (req, res) => {
 
     } catch (error) {
         console.error("Analysis error:", error);
+        res.status(500).json({ success: false, message: error.message });
+    }
+};
+
+exports.getResumeAnalysisStatus = async (req, res) => {
+    try {
+        const { jobId } = req.params;
+        const job = await resumeQueue.getJob(jobId);
+
+        if (!job) {
+            return res.status(404).json({ success: false, status: "not_found", message: "Job not found" });
+        }
+
+        if (String(job.data?.userId) !== String(req.user)) {
+            return res.status(403).json({ success: false, message: "Unauthorized" });
+        }
+
+        const state = await job.getState();
+
+        if (state === "completed") {
+            return res.status(200).json({
+                success: true,
+                status: "completed",
+                analysis: job.returnvalue,
+            });
+        }
+
+        if (state === "failed") {
+            return res.status(200).json({
+                success: false,
+                status: "failed",
+                message: job.failedReason || "AI analysis failed in background",
+            });
+        }
+
+        return res.status(200).json({
+            success: true,
+            status: state,
+        });
+    } catch (error) {
+        console.error("Job status error:", error);
         res.status(500).json({ success: false, message: error.message });
     }
 };

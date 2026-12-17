@@ -53,14 +53,14 @@ function extractFirstJson(s = '') {
 	}
 }
 
-async function callOpenRouter(prompt, temperature = 0.1) {
+async function callOpenRouter(prompt, temperature = 0.1, maxTokens = 3000) {
 	console.log(`[AI] Calling OpenRouter (prompt length: ${prompt.length})...`);
 	if (!OPENROUTER_API_KEY) throw new Error('OPENROUTER_API_KEY not configured');
 	const body = {
 		model: MODEL,
 		messages: [{ role: 'user', content: prompt }],
 		temperature,
-		max_tokens: 3000
+		max_tokens: maxTokens
 	};
 	try {
 		const res = await axios.post(OPENROUTER_API_URL, body, {
@@ -482,7 +482,7 @@ exports.generateAdaptiveStep = async (context) => {
 exports.generateResumeData = async (prompt) => {
 	let content = null;
 	try {
-		content = await callOpenRouter(prompt);
+		content = await callOpenRouter(prompt, 0.2, 1600);
 	} catch (err) {
 		if (OPENAI_API_KEY) content = await callOpenAI(prompt);
 		else throw err;

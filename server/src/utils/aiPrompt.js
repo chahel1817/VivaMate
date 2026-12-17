@@ -183,31 +183,15 @@ The response must be valid JSON:
 };
 
 exports.resumeScoringPrompt = (text) => `
-You are a state-of-the-art ATS (Applicant Tracking System) Parser and Senior Technical Recruiter.
-Conduct a deep-scan analysis of the provided resume text.
+You are an ATS Parser and Senior Technical Recruiter.
+Analyze this resume fast and concisely. Keep every string to 1 short sentence and limit arrays to 2-3 high-impact items.
 
 Resume Text:
 """
-${text}
+${String(text || "").slice(0, 6000)}
 """
 
----
-### ADVANCED ANALYSIS REQUIREMENTS:
-
-1. **Role & Industry Detection**: Identify the candidate's primary role and industry. Provide a confidence score.
-2. **Inferred JD Match**: Simulate a target Job Description match based on the detected role. Calculate a match % (Required vs Preferred).
-3. **Section-wise Keyword Density**: Analyze keyword distribution across Skills, Experience, Projects, and Summary sections.
-4. **Job Title Alignment**: Compare current and previous job titles against the industry standard for the target role. Suggest an optimized title.
-5. **Actionable Bullet Rewrites**: Identify 2-3 weak bullet points and provide "Before" vs "ATS-Optimized" (quantified) versions.
-6. **Missing Sections**: Detect if Summary, Projects, Certifications, or Contact info are missing.
-7. **Synonym & Semantic Intelligence**: Map technical terms to synonyms (e.g., SQL -> PostgreSQL).
-8. **Red Flags**: Identify recruiter auto-rejection risks (no metrics, length > 2 pages, gaps, etc.).
-9. **ATS Parser Simulation**: Provide a plain-text version of how an older ATS would extract the key sections.
-10. **Benchmark Comparison**: Compare the score against industry averages for that specific role.
-
----
-### OUTPUT FORMAT (JSON ONLY):
-
+Return ONLY valid JSON matching this exact schema:
 {
   "overallScore": number,
   "verdict": "string",

@@ -40,6 +40,7 @@ const ResumeAnalyzer = () => {
     const [file, setFile] = useState(null);
     const [loading, setLoading] = useState(false);
     const [isWaitingForWorker, setIsWaitingForWorker] = useState(false);
+    const [activeJobId, setActiveJobId] = useState(null);
     const [result, setResult] = useState(null);
     const [isDragging, setIsDragging] = useState(false);
     const [downloading, setDownloading] = useState(false);
@@ -93,12 +94,14 @@ const ResumeAnalyzer = () => {
             if (data.success) {
                 setResult(data.analysis);
                 setIsWaitingForWorker(false);
+                setActiveJobId(null);
                 toast.success('AI Analysis Completed!', {
                     duration: 5000,
                     icon: '🚀'
                 });
             } else {
                 setIsWaitingForWorker(false);
+                setActiveJobId(null);
                 toast.error(data.message || 'Analysis failed in background');
             }
         });
@@ -107,6 +110,46 @@ const ResumeAnalyzer = () => {
             socket.off(eventName);
         };
     }, [user]);
+
+    // Polling fallback in case Socket.io misses or drops the background event
+    React.useEffect(() => {
+        if (!isWaitingForWorker || !activeJobId) return;
+
+        let cancelled = false;
+        const startedAt = Date.now();
+
+        const poll = async () => {
+            if (cancelled) return;
+            if (Date.now() - startedAt > 45000) {
+                setIsWaitingForWorker(false);
+                setActiveJobId(null);
+                toast.error('Resume analysis timed out. Please try again.');
+                return;
+            }
+            try {
+                const res = await api.get(`/upload/resume/status/${activeJobId}`);
+                if (cancelled) return;
+                if (res.data?.status === 'completed' && res.data.analysis) {
+                    setResult(res.data.analysis);
+                    setIsWaitingForWorker(false);
+                    setActiveJobId(null);
+                    toast.success('AI Analysis Completed!', { duration: 5000, icon: '🚀' });
+                } else if (res.data?.status === 'failed') {
+                    setIsWaitingForWorker(false);
+                    setActiveJobId(null);
+                    toast.error(res.data.message || 'Analysis failed in background');
+                }
+            } catch (err) {
+                // Keep polling on transient errors until timeout
+            }
+        };
+
+        const interval = setInterval(poll, 2000);
+        return () => {
+            cancelled = true;
+            clearInterval(interval);
+        };
+    }, [isWaitingForWorker, activeJobId]);
 
     const handleUpload = async () => {
         if (!file) {
@@ -125,6 +168,7 @@ const ResumeAnalyzer = () => {
 
             if (response.status === 202) {
                 // Background processing started
+                setActiveJobId(response.data.jobId || null);
                 setIsWaitingForWorker(true);
                 toast('Step 1 Complete: Resume Uploaded. Now Analyzing...', {
                     icon: '📤',

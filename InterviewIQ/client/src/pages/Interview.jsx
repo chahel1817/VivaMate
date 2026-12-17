@@ -48,6 +48,9 @@ export default function Interview() {
   const [submitting, setSubmitting] = useState(false);
   const [submitMessage, setSubmitMessage] = useState("");
   const [replaying, setReplaying] = useState(false);
+  const [voiceEnabled, setVoiceEnabled] = useState(true);
+  const [aiSpeaking, setAiSpeaking] = useState(false);
+  const lastSpokenKeyRef = useRef("");
 
   // Tab switch detection
   const [tabSwitchCount, setTabSwitchCount] = useState(0);
@@ -195,7 +198,7 @@ export default function Interview() {
   }, [transcript, interimTranscript]);
 
   useEffect(() => {
-    if (!interviewStarted || loading || submitting || hasStartedAnswering || !questions[currentIndex]) {
+    if (!interviewStarted || loading || submitting || hasStartedAnswering || aiSpeaking || !questions[currentIndex]) {
       return;
     }
 
@@ -212,7 +215,7 @@ export default function Interview() {
     }, 1000);
 
     return () => clearInterval(timer);
-  }, [interviewStarted, loading, submitting, hasStartedAnswering, currentIndex, questions, forceEndInterview]);
+  }, [interviewStarted, loading, submitting, hasStartedAnswering, aiSpeaking, currentIndex, questions, forceEndInterview]);
 
   /* ================= CAMERA ================= */
   useEffect(() => {
@@ -354,6 +357,8 @@ export default function Interview() {
 
     setSubmitting(true);
     submittingRef.current = true; // Update ref immediately
+    if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+    setAiSpeaking(false);
     stopSpeech(); // Properly kill recognition
     setSubmitMessage(isAdaptive ? "Analyzing & adapting next question..." : "Evaluating...");
 
@@ -377,9 +382,9 @@ export default function Interview() {
           setSubmitMessage("");
           setTimeout(() => {
             submittingRef.current = false;
-            startSpeech();
+            if (!voiceEnabled) startSpeech();
             setSubmitting(false);
-          }, 800);
+          }, 400);
         } else {
           setSubmitMessage("Generating Results...");
           const clientDate = new Date().toISOString();
@@ -408,9 +413,9 @@ export default function Interview() {
         // IMPORTANT: Clear submitting AFTER speech starts to prevent race condition
         setTimeout(() => {
           submittingRef.current = false; // Clear ref first
-          startSpeech();
+          if (!voiceEnabled) startSpeech();
           setSubmitting(false);
-        }, 800);
+        }, 400);
       } else {
         setSubmitMessage("Generating Results...");
         const clientDate = new Date().toISOString();
@@ -425,15 +430,90 @@ export default function Interview() {
     }
   };
 
+  /* ================= AI VOICE INTERVIEWER (TTS) ================= */
+  const stopAiVoice = useCallback(() => {
+    if (typeof window !== "undefined" && "speechSynthesis" in window) {
+      window.speechSynthesis.cancel();
+    }
+    setAiSpeaking(false);
+  }, []);
+
+  const speakInterviewerTurn = useCallback((textToSpeak) => {
+    if (typeof window === "undefined" || !("speechSynthesis" in window) || !textToSpeak) {
+      if (!submittingRef.current) startSpeech();
+      return;
+    }
+
+    window.speechSynthesis.cancel();
+    stopSpeech(); // Avoid transcribing the AI interviewer's own voice
+    setAiSpeaking(true);
+
+    const utterance = new SpeechSynthesisUtterance(textToSpeak);
+    utterance.lang = "en-US";
+    utterance.rate = 1.02;
+    utterance.pitch = 1.0;
+
+    const voices = window.speechSynthesis.getVoices();
+    const preferredVoice = voices.find((v) => v.lang.startsWith("en") && /natural|google|samantha|aria|guy/i.test(v.name))
+      || voices.find((v) => v.lang.startsWith("en"));
+    if (preferredVoice) utterance.voice = preferredVoice;
+
+    const finishSpeaking = () => {
+      setAiSpeaking(false);
+      if (!submittingRef.current) {
+        setTimeout(() => startSpeech(), 250);
+      }
+    };
+
+    utterance.onend = finishSpeaking;
+    utterance.onerror = finishSpeaking;
+    window.speechSynthesis.speak(utterance);
+  }, [startSpeech]);
+
+  useEffect(() => {
+    if (!interviewStarted || loading || submitting || !questions[currentIndex]) return;
+
+    const key = `${currentIndex}:${questions[currentIndex]}`;
+    if (lastSpokenKeyRef.current === key) return;
+    lastSpokenKeyRef.current = key;
+
+    if (!voiceEnabled) {
+      startSpeech();
+      return;
+    }
+
+    const spokenText = interviewerAck && currentIndex > 0
+      ? `${interviewerAck} ${questions[currentIndex]}`
+      : questions[currentIndex];
+    speakInterviewerTurn(spokenText);
+  }, [interviewStarted, loading, submitting, currentIndex, questions, interviewerAck, voiceEnabled, speakInterviewerTurn, startSpeech]);
+
+  const toggleAiVoice = () => {
+    setVoiceEnabled((prev) => {
+      const next = !prev;
+      if (!next) {
+        stopAiVoice();
+        if (interviewStarted && !submittingRef.current) startSpeech();
+      } else if (interviewStarted && questions[currentIndex]) {
+        const spokenText = interviewerAck && currentIndex > 0
+          ? `${interviewerAck} ${questions[currentIndex]}`
+          : questions[currentIndex];
+        speakInterviewerTurn(spokenText);
+      }
+      return next;
+    });
+  };
+
   /* ================= CLEANUP ================= */
   useEffect(() => {
     return () => {
+      stopAiVoice();
       stopSpeech();
       if (streamRef.current) {
         streamRef.current.getTracks().forEach(t => t.stop());
       }
     };
-  }, []);
+  }, [stopAiVoice]);
 
   /* ================= LOADING ================= */
   if (loading) {
@@ -483,7 +563,6 @@ export default function Interview() {
             <button
               onClick={() => {
                 setInterviewStarted(true);
-                setTimeout(() => startSpeech(), 800);
               }}
               className="w-full bg-green-600 hover:bg-green-700 text-white py-4 rounded-2xl font-bold text-xl transition-all shadow-lg active:scale-95"
             >
@@ -535,15 +614,31 @@ export default function Interview() {
           {/* RIGHT: QUESTION & CONTROLS */}
           <div className="lg:col-span-2 flex flex-col overflow-hidden h-full">
             <div className={`${isDarkMode ? 'bg-slate-800 border-slate-700' : 'bg-white border-slate-200'} border rounded-3xl p-6 lg:p-8 flex flex-col shadow-xl h-full overflow-hidden`}>
-              <div className="flex justify-between items-center mb-6 shrink-0">
+              <div className="flex justify-between items-center mb-6 shrink-0 gap-2">
                 <span className={`text-[10px] font-bold px-2 py-1 rounded-full uppercase tracking-widest ${isDarkMode ? 'bg-slate-700 text-slate-400' : 'bg-slate-100 text-slate-500'}`}>
                   Question {currentIndex + 1} of {maxQuestions}
                 </span>
-                <div className="w-24 h-1.5 bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden">
-                  <div
-                    className="h-full bg-green-500 transition-all duration-700 ease-out"
-                    style={{ width: `${((currentIndex + 1) / maxQuestions) * 100}%` }}
-                  ></div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={toggleAiVoice}
+                    title={voiceEnabled ? "Mute AI Voice" : "Unmute AI Voice"}
+                    className={`text-[10px] font-bold px-2.5 py-1 rounded-full border transition-all flex items-center gap-1 ${
+                      voiceEnabled
+                        ? 'bg-green-500/15 border-green-500/30 text-green-500'
+                        : isDarkMode
+                          ? 'bg-slate-700 border-slate-600 text-slate-400'
+                          : 'bg-slate-100 border-slate-200 text-slate-500'
+                    }`}
+                  >
+                    <span>{voiceEnabled ? (aiSpeaking ? "🔊 AI Speaking" : "🔊 Voice On") : "🔇 Muted"}</span>
+                  </button>
+                  <div className="w-20 h-1.5 bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden">
+                    <div
+                      className="h-full bg-green-500 transition-all duration-700 ease-out"
+                      style={{ width: `${((currentIndex + 1) / maxQuestions) * 100}%` }}
+                    ></div>
+                  </div>
                 </div>
               </div>
 
@@ -580,7 +675,23 @@ export default function Interview() {
                   </div>
                 )}
 
-                {interviewStarted && !hasStartedAnswering && !submitting && (
+                {interviewStarted && aiSpeaking && !submitting && (
+                  <div className={`mb-4 px-3 py-2 rounded-xl text-xs font-bold flex items-center justify-between border ${isDarkMode ? 'bg-green-500/10 border-green-500/30 text-green-300' : 'bg-green-50 border-green-200 text-green-700'} animate-pulse`}>
+                    <span>AI Interviewer is speaking...</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        stopAiVoice();
+                        if (!submittingRef.current) startSpeech();
+                      }}
+                      className="underline text-[11px]"
+                    >
+                      Skip
+                    </button>
+                  </div>
+                )}
+
+                {interviewStarted && !hasStartedAnswering && !aiSpeaking && !submitting && (
                   <div className={`mb-4 px-3 py-2 rounded-xl text-xs font-bold flex items-center justify-between border ${
                     speechDeadlineSeconds <= 5
                       ? 'bg-rose-500/15 border-rose-500/30 text-rose-500 animate-pulse'

@@ -41,5 +41,6 @@ const resumeController = require("../controllers/resumeController");
 
 router.post("/resume", protect, aiLimiter, memoryUpload.single("resume"), resumeController.parseResume);
 router.post("/resume/analyze", protect, aiLimiter, memoryUpload.single("resume"), resumeController.analyzeResume);
+router.get("/resume/status/:jobId", protect, resumeController.getResumeAnalysisStatus);
 
 module.exports = router;

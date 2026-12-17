@@ -49,7 +49,7 @@ const resumeWorker = new Worker('resume-analysis', async (job) => {
 
         throw error;
     }
-}, { connection });
+}, { connection, concurrency: 3 });
 
 console.log('Resume Worker started and listening for jobs...');
 
